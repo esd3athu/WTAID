@@ -1,0 +1,19 @@
+[package]
+name = "wtaid-neural"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Local neural OCR for HUD numbers, using ocrs models"
+
+[dependencies]
+image = { version = "0.25", default-features = false }
+ocrs = "0.14"
+rten = "0.28"
+rten-imageproc = "0.28"
+thiserror.workspace = true
+
+[lints]
+workspace = true

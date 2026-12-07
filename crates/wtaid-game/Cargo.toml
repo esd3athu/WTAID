@@ -1,0 +1,22 @@
+[package]
+name = "wtaid-game"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Whether the War Thunder window is minimized, for hiding the overlay"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints.rust]
+# Querying the window list and process names is unsafe; the rest of the
+# workspace forbids unsafe code, this crate opts out deliberately.
+unsafe_code = "allow"

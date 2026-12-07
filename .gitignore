@@ -1,0 +1,15 @@
+/target
+**/*.jsonl
+!crates/**/tests/fixtures/**/*.jsonl
+*.log
+.DS_Store
+
+# Build script copies these into the project root.
+/wtaid.exe
+/wtaid-lite.exe
+/wtaid-gui.exe
+/wtaid-overlay.exe
+
+# Build output folders.
+/wtaid_lite/
+/wtaid_full/

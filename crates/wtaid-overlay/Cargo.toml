@@ -1,0 +1,42 @@
+[package]
+name = "wtaid-overlay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Always-on-top HUD overlay for War Thunder"
+
+[[bin]]
+name = "wtaid-overlay"
+path = "src/main.rs"
+
+[features]
+default = []
+# Screen text indicators: window capture, glyph segmentation and the local
+# neural model. The lite build is compiled without this feature.
+text = ["dep:wtaid-ocr", "dep:wtaid-glyphs", "dep:wtaid-neural", "dep:serde", "dep:serde_json"]
+
+[dependencies]
+wtaid-ocr = { path = "../wtaid-ocr", optional = true }
+wtaid-glyphs = { path = "../wtaid-glyphs", optional = true }
+wtaid-neural = { path = "../wtaid-neural", optional = true }
+wtaid-telemetry = { path = "../wtaid-telemetry" }
+wtaid-config = { path = "../wtaid-config" }
+wtaid-game = { path = "../wtaid-game" }
+wtaid-hud = { path = "../wtaid-hud" }
+wtaid-expr = { path = "../wtaid-expr" }
+wtaid-audio = { path = "../wtaid-audio" }
+anyhow.workspace = true
+clap.workspace = true
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+eframe = { version = "0.32", features = ["wgpu"] }
+global-hotkey = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+display-info = "0.5"
+
+[lints]
+workspace = true

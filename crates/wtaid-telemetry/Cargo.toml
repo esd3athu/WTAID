@@ -1,0 +1,18 @@
+[package]
+name = "wtaid-telemetry"
+description = "Telemetry acquisition, parsing and replay for the War Thunder local HTTP API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ureq = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

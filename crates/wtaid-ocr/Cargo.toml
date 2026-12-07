@@ -1,0 +1,30 @@
+[package]
+name = "wtaid-ocr"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Read-only window capture and OCR for WTAID"
+
+[dependencies]
+thiserror.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.dependencies]
+xcap = { version = "0.9", features = ["wgc"] }
+windows-future = "0.3"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+    "Win32_System_Com",
+] }
+
+[lints.rust]
+# WinRT OCR and Windows Graphics Capture calls are unsafe; the rest of the
+# workspace forbids unsafe code, this crate opts out deliberately.
+unsafe_code = "allow"
