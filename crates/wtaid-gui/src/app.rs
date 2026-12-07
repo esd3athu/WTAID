@@ -928,30 +928,6 @@ impl Settings {
         ui.label(egui::RichText::new(tr("Глобальные горячие клавиши")).strong());
         ui.add_space(4.0);
 
-        let previous = self.config.hotkeys.modifiers;
-        ui.horizontal(|ui| {
-            ui.label(tr("Модификаторы"));
-            egui::ComboBox::from_id_salt("hotkey_modifiers")
-                .selected_text(match self.config.hotkeys.modifiers {
-                    HotkeyModifiers::AltShift => "Alt+Shift",
-                    HotkeyModifiers::CtrlAlt => "Ctrl+Alt",
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(
-                        &mut self.config.hotkeys.modifiers,
-                        HotkeyModifiers::AltShift,
-                        "Alt+Shift",
-                    );
-                    ui.selectable_value(
-                        &mut self.config.hotkeys.modifiers,
-                        HotkeyModifiers::CtrlAlt,
-                        "Ctrl+Alt",
-                    );
-                });
-        });
-        if previous != self.config.hotkeys.modifiers {
-            self.mark_dirty();
-        }
         if ui
             .checkbox(
                 &mut self.config.hotkeys.enabled,
@@ -961,34 +937,65 @@ impl Settings {
         {
             self.mark_dirty();
         }
-        if ui
-            .add(
-                egui::Slider::new(&mut self.config.hotkeys.move_step, 1.0..=8.0)
-                    .text(tr("Шаг перемещения, точек за кадр")),
-            )
-            .changed()
-        {
-            self.mark_dirty();
-        }
 
-        let chord = match self.config.hotkeys.modifiers {
-            HotkeyModifiers::AltShift => "Alt+Shift",
-            HotkeyModifiers::CtrlAlt => "Ctrl+Alt",
-        };
-        ui.label(
-            egui::RichText::new(tf(
-                "{chord}+стрелки — двигать выбранные индикаторы (без выделения — все) · \
-                 {chord}+H — скрыть/показать · {chord}+R — сброс окна · {chord}+Q — выход",
-                &[("chord", chord)],
-            ))
-            .color(GREY),
-        );
-        ui.label(
-            egui::RichText::new(tr(
-                "Если Alt+Shift переключает раскладку Windows, выбери Ctrl+Alt.",
-            ))
-            .color(GREY),
-        );
+        ui.add_enabled_ui(self.config.hotkeys.enabled, |ui| {
+            let previous = self.config.hotkeys.modifiers;
+            ui.horizontal(|ui| {
+                ui.label(tr("Модификаторы"));
+                egui::ComboBox::from_id_salt("hotkey_modifiers")
+                    .selected_text(match self.config.hotkeys.modifiers {
+                        HotkeyModifiers::AltShift => "Alt+Shift",
+                        HotkeyModifiers::CtrlAlt => "Ctrl+Alt",
+                    })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut self.config.hotkeys.modifiers,
+                            HotkeyModifiers::AltShift,
+                            "Alt+Shift",
+                        );
+                        ui.selectable_value(
+                            &mut self.config.hotkeys.modifiers,
+                            HotkeyModifiers::CtrlAlt,
+                            "Ctrl+Alt",
+                        );
+                    });
+            });
+            if previous != self.config.hotkeys.modifiers {
+                self.mark_dirty();
+            }
+            if ui
+                .add(
+                    egui::Slider::new(&mut self.config.hotkeys.move_step, 1.0..=8.0)
+                        .text(tr("Шаг перемещения, точек за кадр")),
+                )
+                .changed()
+            {
+                self.mark_dirty();
+            }
+        });
+
+        if self.config.hotkeys.enabled {
+            let chord = match self.config.hotkeys.modifiers {
+                HotkeyModifiers::AltShift => "Alt+Shift",
+                HotkeyModifiers::CtrlAlt => "Ctrl+Alt",
+            };
+            ui.label(
+                egui::RichText::new(tf(
+                    "{chord}+стрелки — двигать выбранные индикаторы (без выделения — все) · \
+                     {chord}+H — скрыть/показать · {chord}+R — сброс окна · {chord}+Q — выход",
+                    &[("chord", chord)],
+                ))
+                .color(GREY),
+            );
+            ui.label(
+                egui::RichText::new(tr(
+                    "Если Alt+Shift переключает раскладку Windows, выбери Ctrl+Alt.",
+                ))
+                .color(GREY),
+            );
+        } else {
+            ui.label(egui::RichText::new(tr("Горячие клавиши отключены.")).color(GREY));
+        }
     }
 
     fn settings_tab(&mut self, ui: &mut egui::Ui) {

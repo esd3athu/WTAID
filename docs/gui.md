@@ -19,6 +19,9 @@ and the contract inspectable with a text editor.
   самолёта**;
 - **Сбросить позицию** writes `window.json` and the overlay moves back to 24,24;
 - hotkey chord (`Alt+Shift` or `Ctrl+Alt`), enable switch and the move step.
+  Clearing **Включить горячие клавиши / Enable hotkeys** unregisters the global
+  hotkeys entirely, so the game keeps every key; the picker's `Esc` still
+  works because it is not a global hotkey.
 
 The overlay applies changes within half a second; no restart is needed for
 appearance or hotkeys. If the overlay was started outside the GUI, the status
@@ -86,7 +89,9 @@ the same value, so they keep working.
 ### Настройки
 
 - **Язык / Language** — Russian or English for the settings window, applied
-  immediately and stored in `config.json` as `language`;
+  immediately and stored in `config.json` as `language`. A new configuration
+  starts in English; the old Russian default only applies to configs that
+  already store `"language": "russian"`;
 - game URL and poll rate. The overlay builds its poller at startup, so these
   apply after **Перезапустить**;
 - **Обновление HUD, Гц** — the overlay's redraw rate, applied immediately;

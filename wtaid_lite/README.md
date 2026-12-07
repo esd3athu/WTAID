@@ -1,0 +1,84 @@
+# WTAID
+
+**English** | [Русский](README_RU.md)
+
+An open-source HUD overlay for War Thunder — an alternative to
+[WTRTI](https://github.com/MeSoftHorny/WTRTI).
+
+> Status: early public version, actively developed. The primary platform is
+> Windows; macOS and Linux are planned.
+
+## Features
+
+- Telemetry indicators from the game's local HTTP API.
+- Profiles with formulas, units, sizes, colours, thresholds and visibility
+  conditions; per-aircraft profile switching.
+- Sound alerts: built-in tones or WAV/OGG, with repeat and loop.
+- Text indicators (flares, chaff and other HUD numbers) with a local neural
+  model in the full build.
+- Read-only: no memory reading, injection, hooks or packet capture. Game
+  pixels and OCR models stay on the computer.
+- Portable: settings, profiles, sounds and models live next to the executable.
+
+## Download
+
+Each release contains two variants:
+
+- **WTAID Lite** (`wtaid_lite`) — the settings window and the overlay. No OCR
+  or command line tools, smaller size.
+- **WTAID** (`wtaid_full`) — the same plus `wtaid-tools.exe` and OCR models,
+  so text indicators work immediately.
+
+Download the archive, extract it anywhere and run `wtaid.exe`. This is a
+portable application, so there is no installer. The overlay starts from the
+settings window. Windows SmartScreen may warn about an unsigned executable.
+
+## Quick start
+
+1. Start War Thunder and select **Fullscreen window** in the graphics settings.
+2. Run `wtaid.exe`.
+3. Press **Start**. The HUD appears over the game.
+4. The **Profiles** tab edits the indicator layout. The **Settings** tab holds
+   the telemetry address, HUD refresh rate and language.
+5. The overlay hides when the game is minimized or not in focus.
+
+Hotkeys (configurable, can be disabled):
+
+- `Alt+Shift` or `Ctrl+Alt` + arrows — move the selected indicators;
+- + `H` — hide/show the HUD;
+- + `R` — reset the overlay position;
+- + `Q` — exit.
+
+## Text recognition (Full version)
+
+The full build reads HUD numbers with a local neural model:
+
+- models live in `models/` and are read locally;
+- nothing is sent to the internet;
+- the settings window has **Pick in game**: the digits and the label anchor are
+  selected directly on a frozen game frame;
+- `wtaid-tools.exe` provides OCR and glyph calibration.
+
+## Settings
+
+Everything lives next to the executable:
+
+- `config.json` — overlay, telemetry, hotkeys, language;
+- `profiles/` — indicator profiles;
+- `glyphs/` — calibrated HUD glyphs and anchors;
+- `sounds/` — sound alert files;
+- `models/` — OCR models (full build).
+
+## Safety
+
+WTAID reads only:
+
+- the game's local API at `http://127.0.0.1:8111`;
+- the game window through read-only capture for OCR.
+
+There is no memory reading, DLL injection, hooking or network interception.
+The full release includes generic OCR models.
+
+## License
+
+MIT.

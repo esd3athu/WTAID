@@ -107,6 +107,7 @@ fn lookup(russian: &'static str) -> &'static str {
         "Выбрано индикаторов" => "Selected indicators",
         "Выбрать в игре" => "Pick in game",
         "Глобальные горячие клавиши" => "Global hotkeys",
+        "Горячие клавиши отключены." => "Hotkeys are disabled.",
         "Двигатель" => "Engine",
         "Двигатель: добавь _2 … _8, например rpm_2 или oil_temperature_c_3" => {
             "Engine: add _2 … _8, e.g. rpm_2 or oil_temperature_c_3"

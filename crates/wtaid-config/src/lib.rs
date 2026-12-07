@@ -39,9 +39,9 @@ pub const HEARTBEAT_STALE: Duration = Duration::from_secs(5);
 #[serde(rename_all = "snake_case")]
 pub enum Language {
     /// Russian.
-    #[default]
     Russian,
-    /// English.
+    /// English (the default, so the first launch is readable for most users).
+    #[default]
     English,
 }
 
@@ -852,8 +852,10 @@ mod tests {
     }
 
     #[test]
-    fn language_defaults_to_russian_and_parses_english() {
-        assert_eq!(Config::default().language, Language::Russian);
+    fn language_defaults_to_english_and_parses_both_names() {
+        assert_eq!(Config::default().language, Language::English);
+        let config: Config = serde_json::from_str(r#"{"language":"russian"}"#).expect("parse");
+        assert_eq!(config.language, Language::Russian);
         let config: Config = serde_json::from_str(r#"{"language":"english"}"#).expect("parse");
         assert_eq!(config.language, Language::English);
     }

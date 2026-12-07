@@ -82,29 +82,18 @@ try {
     Copy-Item "target\$target\wtaid-overlay.exe" (Join-Path $full "wtaid-overlay.exe") -Force
     Write-Host "copied wtaid-overlay.exe (text)"
 
-    Set-Content -Path (Join-Path $lite "README.txt") -Encoding UTF8 -Value @"
-WTAID lite
-
-Запуск: wtaid.exe — двойной клик, командная строка не открывается.
-Кнопка запуска в окне настроек поднимает HUD.
-wtaid-overlay.exe запускается сам, трогать его не нужно.
-Настройки, профили и звуки: в этой же папке, рядом с wtaid.exe
-(старые настройки из %APPDATA%\wtaid или %APPDATA%\wthud переносятся при первом запуске).
-Оверлей скрывается, когда War Thunder свёрнут.
-Текст с экрана в этой версии не распознаётся: только телеметрия игры.
-"@
-
-    Set-Content -Path (Join-Path $full "README.txt") -Encoding UTF8 -Value @"
-WTAID full
-
-Окно настроек и HUD: wtaid.exe — двойной клик.
-Инструменты: wtaid-tools.exe probe | capture | replay | stats | ocr | glyphs | neural
-Текстовые индикаторы HUD: нужны модели — .\download-ocr-models.ps1 (один раз, ~12 МБ)
-Настройки, профили и звуки: в этой же папке, рядом с wtaid.exe
-Оверлей скрывается, когда War Thunder свёрнут.
-Эта версия дополнительно умеет читать текст с экрана (OCR) и
-калибровать глифы HUD.
-"@
+    # Ship the project README next to the executables instead of a separate
+    # README.txt. Remove the old file if a previous build left it behind.
+    foreach ($dir in @($lite, $full)) {
+        Remove-Item (Join-Path $dir "README.txt") -ErrorAction SilentlyContinue
+        foreach ($name in @("README.md", "README_RU.md")) {
+            $source = Join-Path $PSScriptRoot $name
+            if (Test-Path $source) {
+                Copy-Item $source (Join-Path $dir $name) -Force
+            }
+        }
+    }
+    Write-Host "copied README.md and README_RU.md"
 
     Write-Host ""
     Write-Host "WTAID lite  - send this folder as is"
