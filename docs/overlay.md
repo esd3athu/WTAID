@@ -123,6 +123,19 @@ last frame stays on screen with a warning line rather than going blank.
 The next milestone adds multiple profiles with per-aircraft switching and an
 expression language on top of the profile format.
 
+## MSI Afterburner / RTSS
+
+RivaTuner Statistics Server injects into every process that presents a
+Direct3D or OpenGL swapchain, and the overlay presents a transparent `wgpu`
+window. RTSS would draw its OSD into the game and into the overlay window, so
+the same stats appear twice.
+
+`wtaid-overlay.exe` exports the `RTSSHooksCompatibility` symbol, which tells
+RTSS to skip the process. If the duplicate comes back, check that the RTSS
+profile for `wtaid-overlay.exe` (or the global profile) does not set
+`ForceHooking=1`. Setting **Application detection level** to **None** for
+`wtaid-overlay.exe` also works and needs no rebuild.
+
 ## Game window
 
 The overlay is always-on-top and click-through, so it would otherwise float over
