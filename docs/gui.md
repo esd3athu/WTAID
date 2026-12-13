@@ -6,7 +6,7 @@ started from here and is stopped when this window closes. A GUI crash cannot
 corrupt the HUD, and the overlay can still be run by hand, in which case it is
 independent.
 
-There is no IPC. The GUI writes `config.json`, the overlay watches it, and both
+There is no IPC. The GUI writes `config/config.json`, the overlay watches it, and both
 sides see each other through `overlay.heartbeat`. That keeps the overlay small
 and the contract inspectable with a text editor.
 
@@ -17,7 +17,8 @@ and the contract inspectable with a text editor.
 - status line and **Запустить / Остановить / Перезапустить**;
 - **Показывать HUD**, **Мышь проходит сквозь оверлей**, **Скрывать вне
   самолёта**;
-- **Сбросить позицию** writes `window.json` and the overlay moves back to 24,24;
+- **Сбросить позицию** writes `config/window.json` and the overlay moves back
+  to 24,24;
 - hotkey chord (`Alt+Shift` or `Ctrl+Alt`), enable switch and the move step.
   Clearing **Включить горячие клавиши / Enable hotkeys** unregisters the global
   hotkeys entirely, so the game keeps every key; the picker's `Esc` still
@@ -89,7 +90,7 @@ the same value, so they keep working.
 ### Настройки
 
 - **Язык / Language** — Russian or English for the settings window, applied
-  immediately and stored in `config.json` as `language`. A new configuration
+  immediately and stored in `config/config.json` as `language`. A new configuration
   starts in English; the old Russian default only applies to configs that
   already store `"language": "russian"`;
 - game URL and poll rate. The overlay builds its poller at startup, so these
@@ -101,15 +102,16 @@ the same value, so they keep working.
 
 ## Files
 
-All next to the executable (`wtaid.exe`), so a copied folder keeps them:
+All in `config/` next to the executable (`wtaid.exe`), so copying that one
+folder keeps them:
 
 | File | Owner | Purpose |
 | --- | --- | --- |
-| `config.json` | GUI (overlay watches) | user settings |
-| `profiles/<name>.json` | GUI (overlay watches) | indicator layout |
-| `selection.json` | GUI (overlay watches) | selected indicator indices for the hotkeys |
-| `window.json` | overlay (GUI writes to reset) | last window position |
-| `overlay.heartbeat` | overlay | PID and liveness |
+| `config/config.json` | GUI (overlay watches) | user settings |
+| `config/profiles/<name>.json` | GUI (overlay watches) | indicator layout |
+| `config/selection.json` | GUI (overlay watches) | selected indicator indices for the hotkeys |
+| `config/window.json` | overlay (GUI writes to reset) | last window position |
+| `overlay.heartbeat` | overlay | PID and liveness, next to the executable |
 
 Splitting ownership means the GUI never overwrites a position it does not care
 about, and the overlay never overwrites a slider the user is dragging.

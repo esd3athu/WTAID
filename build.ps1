@@ -30,19 +30,26 @@ try {
         $cargoArgs += "--release"
     }
 
-    # One-time migration from the pre-rename folders. Copy missing user data,
-    # never old executables.
+    # One-time migration from the pre-rename folders. User data goes into the
+    # new `config` folder; models stay next to the executables. Never copy old
+    # executables.
     foreach ($pair in @(@("wthud_lite", "wtaid_lite"), @("wthud_full", "wtaid_full"))) {
         $old = Join-Path $PSScriptRoot $pair[0]
         $new = Join-Path $PSScriptRoot $pair[1]
         if (Test-Path $old) {
-            New-Item -ItemType Directory -Force -Path $new | Out-Null
-            foreach ($item in @("config.json", "profiles", "glyphs", "sounds", "models")) {
+            $data = Join-Path $new "config"
+            New-Item -ItemType Directory -Force -Path $data | Out-Null
+            foreach ($item in @("config.json", "selection.json", "window.json", "profiles", "glyphs", "sounds")) {
                 $source = Join-Path $old $item
-                $target = Join-Path $new $item
+                $target = Join-Path $data $item
                 if ((Test-Path $source) -and -not (Test-Path $target)) {
                     Copy-Item $source $target -Recurse -Force
                 }
+            }
+            $source = Join-Path $old "models"
+            $target = Join-Path $new "models"
+            if ((Test-Path $source) -and -not (Test-Path $target)) {
+                Copy-Item $source $target -Recurse -Force
             }
         }
     }

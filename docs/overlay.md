@@ -2,7 +2,7 @@
 
 The HUD is a separate process from the settings window. It renders the active
 [indicator profile](profiles.md) and owns its window; settings live in
-`config.json`, which the settings window edits and the overlay watches. The
+`config/config.json`, which the settings window edits and the overlay watches. The
 settings window stops the overlay it launched when it closes; an overlay run by
 hand is independent. See [`gui.md`](gui.md).
 
@@ -18,7 +18,8 @@ hand is independent. See [`gui.md`](gui.md).
   focus and a paused game freezes the telemetry;
 - hidden from the taskbar; close it with the exit hotkey, the settings window,
   or `Escape` when it has focus;
-- the position is saved to `window.json` after a move and restored next time;
+- the position is saved to `config/window.json` after a move and restored next
+  time;
   the settings window can reset it;
 - stays inside a monitor: hotkey steps, the end of a drag, a restored position
   and a position written by the settings window are clamped to the monitor with
@@ -32,9 +33,10 @@ hand is independent. See [`gui.md`](gui.md).
   layout switch takes `Alt+Shift`;
 - `hide_in_hangar` hides the HUD while the player is not in an aircraft.
   `/state` `valid` is authoritative when the frame has it; some builds keep
-  `/indicators` `valid` true in the hangar, so a frame with both zero airspeed
-  and zero fuel is treated as parked as well. A parked aircraft with fuel still
-  shows the HUD.
+  `/indicators` `valid` true in the hangar, so a frame with fully extended
+  landing gear and zero fuel is treated as parked as well. Airspeed is not
+  used, because in the hangar it can jitter between 0 and 1 m/s. A parked
+  aircraft with fuel still shows the HUD.
 
 Hotkeys are registered one by one: if a chord is already owned by another
 program, the overlay prints a warning and keeps the others.
@@ -71,18 +73,19 @@ an arrow moves the selection by `hotkeys.move_step` points per frame.
 
 ## Configuration
 
-`config.json` next to the executable
-elsewhere. Missing fields fall back to defaults; out-of-range values are
-clamped. The GUI is the normal editor, but hand-editing works and is picked up
-within half a second.
+The configuration lives in `config/config.json` next to the executable. Missing
+fields fall back to defaults; out-of-range values are clamped. The GUI is the
+normal editor, but hand-editing works and is picked up within half a second.
 
-The same directory holds `window.json` (overlay-owned, last position) and
-`overlay.heartbeat` (overlay liveness). Neither is meant to be edited by hand.
+The same `config` folder holds `window.json` (overlay-owned, last position),
+`selection.json` (selected indicators) and the user's profiles, glyphs and
+sounds. `overlay.heartbeat` stays next to the executable because it belongs to
+a running process. None of these files is meant to be edited by hand.
 
 ## Indicators
 
 The active profile (selected in the settings window, stored in
-`config.json` → `overlay.profile`) decides what is drawn, where and in which
+`config/config.json` → `overlay.profile`) decides what is drawn, where and in which
 colour; switching profiles while the overlay runs applies within half a second.
 If the optional aircraft binding is enabled, entering a mapped aircraft switches
 to its profile automatically. See

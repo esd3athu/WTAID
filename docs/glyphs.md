@@ -23,7 +23,7 @@ is inside the region, nothing else is. Then say what it reads:
 
 `flare` and `chaff` are the usual English names for ЛТЦ and ДО.
 
-The templates are saved to `glyphs/<name>.json` next to the executable; `--path FILE`
+The templates are saved to `config/glyphs/<name>.json` next to the executable; `--path FILE`
 puts them elsewhere. Calibrating the same name again **merges** the new glyphs,
 so you can start with `36` and later add `128`; `--replace` throws the old set
 away.

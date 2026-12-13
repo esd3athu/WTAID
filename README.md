@@ -18,7 +18,8 @@ An open-source HUD overlay for War Thunder — an alternative to
   model in the full build.
 - Read-only: no memory reading, injection, hooks or packet capture. Game
   pixels and OCR models stay on the computer.
-- Portable: settings, profiles, sounds and models live next to the executable.
+- Portable: settings, profiles, glyphs and sounds live in a single `config/`
+  folder next to the executable; OCR models stay in `models/`.
 
 ## Download
 
@@ -61,13 +62,16 @@ The full build reads HUD numbers with a local neural model:
 
 ## Settings
 
-Everything lives next to the executable:
+All user data lives in the `config/` folder next to the executable, so it can be
+copied between versions in one go:
 
-- `config.json` — overlay, telemetry, hotkeys, language;
-- `profiles/` — indicator profiles;
-- `glyphs/` — calibrated HUD glyphs and anchors;
-- `sounds/` — sound alert files;
-- `models/` — OCR models (full build).
+- `config/config.json` — overlay, telemetry, hotkeys, language;
+- `config/profiles/` — indicator profiles;
+- `config/glyphs/` — calibrated HUD glyphs and anchors;
+- `config/sounds/` — sound alert files;
+- `config/selection.json` — which indicators the arrow hotkeys move;
+- `config/window.json` — the overlay's last position;
+- `models/` — OCR models (full build), next to the executable.
 
 ## Safety
 
