@@ -5319,7 +5319,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "wtaid-audio"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "rodio",
  "wtaid-hud",
@@ -5327,7 +5327,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-cli"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -5342,7 +5342,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-config"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5351,18 +5351,18 @@ dependencies = [
 
 [[package]]
 name = "wtaid-expr"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "wtaid-game"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "windows 0.62.2",
 ]
 
 [[package]]
 name = "wtaid-glyphs"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5371,7 +5371,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-gui"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -5388,7 +5388,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-hud"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "display-info",
  "serde",
@@ -5399,7 +5399,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-neural"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "image",
  "ocrs",
@@ -5410,7 +5410,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-ocr"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "image",
  "thiserror 2.0.21",
@@ -5421,7 +5421,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-overlay"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "cc",
@@ -5444,7 +5444,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-telemetry"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
