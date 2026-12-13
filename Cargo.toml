@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/wtaid-telemetry", "crates/wtaid-cli", "crates/wtaid-config", "crates/wtaid-hud", "crates/wtaid-expr", "crates/wtaid-audio", "crates/wtaid-ocr", "crates/wtaid-glyphs", "crates/wtaid-neural", "crates/wtaid-game",
-    "crates/wtaid-overlay", "crates/wtaid-gui"]
+    "crates/wtaid-overlay", "crates/wtaid-gui", "crates/wtaid-win"]
 
 [workspace.package]
 version = "1.2.0"
