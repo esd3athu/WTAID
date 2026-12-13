@@ -1,0 +1,9 @@
+OCR models: text-detection.onnx and text-recognition.onnx
+
+Ocrs models (https://github.com/robertknight/ocrs-models), trained on the
+HierText dataset by Google Research. Licensed under Creative Commons
+Attribution-ShareAlike 4.0 International (CC BY-SA 4.0):
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The files are redistributed unmodified. Modified versions of the models must
+remain under CC BY-SA 4.0.

@@ -109,4 +109,5 @@ wtaid_lite/  (или wtaid_full/)
 
 ## Лицензия
 
-MIT.
+Код WTAID — MIT. OCR-модели — CC BY-SA 4.0; шрифты и зависимости сохраняют
+свои лицензии. Подробнее: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

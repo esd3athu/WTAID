@@ -3,9 +3,10 @@
 Downloads the local OCR models used by `wtaid-tools neural`.
 
 .DESCRIPTION
-The models are not in the repository: they are data files (about 12 MB
-together) published with the ocrs project. Nothing is uploaded when they are
-used; the files are only read by the local engine.
+The models are data files (about 12 MB together) published with the ocrs
+project. The full release already contains them; this script downloads them
+for a local build. Nothing is uploaded when they are used; the files are only
+read by the local engine.
 
 The script puts them into wtaid_full\models, where wtaid-tools.exe looks by
 default. Pass -Directory to put them elsewhere.
@@ -32,6 +33,18 @@ foreach ($name in @("text-detection.onnx", "text-recognition.onnx")) {
     $size = (Get-Item $target).Length
     Write-Host ("saved {0} ({1:N1} MB)" -f $target, ($size / 1MB))
 }
+
+Set-Content -Path (Join-Path $Directory "LICENSE.txt") -Encoding UTF8 -Value @"
+OCR models: text-detection.onnx and text-recognition.onnx
+
+Ocrs models (https://github.com/robertknight/ocrs-models), trained on the
+HierText dataset by Google Research. Licensed under Creative Commons
+Attribution-ShareAlike 4.0 International (CC BY-SA 4.0):
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The files are redistributed unmodified. Modified versions of the models must
+remain under CC BY-SA 4.0.
+"@
 
 Write-Host ""
 Write-Host "Models are in $Directory"

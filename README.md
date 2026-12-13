@@ -108,4 +108,6 @@ wtaid_lite/  (or wtaid_full/)
 
 ## License
 
-MIT.
+WTAID code is MIT. OCR models are CC BY-SA 4.0; bundled fonts and
+dependencies keep their own licenses. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
