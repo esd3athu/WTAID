@@ -89,18 +89,18 @@ try {
     Copy-Item "target\$target\wtaid-overlay.exe" (Join-Path $full "wtaid-overlay.exe") -Force
     Write-Host "copied wtaid-overlay.exe (text)"
 
-    # Ship the project README next to the executables instead of a separate
-    # README.txt. Remove the old file if a previous build left it behind.
+    # Ship the project README and third-party notices next to the executables.
+    # Remove the old README.txt if a previous build left it behind.
     foreach ($dir in @($lite, $full)) {
         Remove-Item (Join-Path $dir "README.txt") -ErrorAction SilentlyContinue
-        foreach ($name in @("README.md", "README_RU.md")) {
+        foreach ($name in @("README.md", "README_RU.md", "THIRD_PARTY_NOTICES.md")) {
             $source = Join-Path $PSScriptRoot $name
             if (Test-Path $source) {
                 Copy-Item $source (Join-Path $dir $name) -Force
             }
         }
     }
-    Write-Host "copied README.md and README_RU.md"
+    Write-Host "copied README.md, README_RU.md and THIRD_PARTY_NOTICES.md"
 
     Write-Host ""
     Write-Host "WTAID lite  - send this folder as is"
