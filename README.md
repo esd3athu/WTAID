@@ -7,10 +7,6 @@ An open-source HUD overlay for War Thunder.
 > Status: early public version, actively developed. The primary platform is
 > Windows; macOS and Linux are planned.
 
-## About
-
-WTAID stands for **War Thunder Additional Information on Display**.
-
 ## Features
 
 - Telemetry indicators from the game's local HTTP API.
