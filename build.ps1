@@ -3,7 +3,7 @@
 Builds WTAID into two self-contained folders: wtaid_lite and wtaid_full.
 
 .DESCRIPTION
-WTAID lite holds the settings window (wtaid.exe) and the overlay. It has no
+WTAID lite holds the settings window (WTAID.exe) and the overlay. It has no
 text recognition: no OCR, no glyph calibration, no command line tools, and the
 exes are built without a console. The folder can be zipped and sent as is.
 
@@ -66,10 +66,15 @@ try {
             throw "cargo build failed for $package"
         }
     }
-    Copy-Item "target\$target\wtaid.exe" (Join-Path $lite "wtaid.exe") -Force
-    Copy-Item "target\$target\wtaid.exe" (Join-Path $full "wtaid.exe") -Force
+    # Keep the display name uppercase: Windows uses the executable file name
+    # for a Start-menu tile when the exe itself is pinned.
+    foreach ($dir in @($lite, $full)) {
+        Remove-Item (Join-Path $dir "wtaid.exe") -ErrorAction SilentlyContinue
+        Remove-Item (Join-Path $dir "WTAID.exe") -ErrorAction SilentlyContinue
+        Copy-Item "target\$target\wtaid.exe" (Join-Path $dir "WTAID.exe") -Force
+    }
     Copy-Item "target\$target\wtaid-tools.exe" (Join-Path $full "wtaid-tools.exe") -Force
-    Write-Host "copied wtaid.exe and wtaid-tools.exe"
+    Write-Host "copied WTAID.exe and wtaid-tools.exe"
 
     # The lite overlay has no screen text: no OCR, no glyphs, no neural model.
     Write-Host "building wtaid-overlay (lite)"
