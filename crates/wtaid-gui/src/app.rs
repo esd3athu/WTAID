@@ -69,11 +69,17 @@ const OCR_SCALE_HELP: &str = "Во сколько раз увеличивать 
 ///
 /// Propagates window creation errors.
 pub fn run(config: Config, config_path: PathBuf) -> anyhow::Result<()> {
+    let icon = egui::IconData {
+        rgba: include_bytes!("../icon_64.rgba").to_vec(),
+        width: 64,
+        height: 64,
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(tr("WTAID — настройки"))
             .with_inner_size([720.0, 560.0])
-            .with_min_inner_size([620.0, 480.0]),
+            .with_min_inner_size([620.0, 480.0])
+            .with_icon(std::sync::Arc::new(icon)),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };

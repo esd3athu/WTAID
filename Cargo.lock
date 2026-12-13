@@ -3983,7 +3983,7 @@ dependencies = [
  "cfg-expr",
  "heck",
  "pkg-config",
- "toml",
+ "toml 1.2.3+spec-1.1.0",
  "version-compare",
 ]
 
@@ -4111,6 +4111,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
 dependencies = [
  "pin-project-lite",
+]
+
+[[package]]
+name = "toml"
+version = "0.5.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4f7f0dd8d50a853a531c426359045b1998f04219d88799810762cd4ad314234"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -5294,6 +5303,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "winres"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b68db261ef59e9e52806f688020631e987592bd83619edccda9c47d42cde4f6c"
+dependencies = [
+ "toml 0.5.11",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5301,7 +5319,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "wtaid-audio"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "rodio",
  "wtaid-hud",
@@ -5309,7 +5327,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-cli"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -5324,7 +5342,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-config"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5333,18 +5351,18 @@ dependencies = [
 
 [[package]]
 name = "wtaid-expr"
-version = "1.0.2"
+version = "1.1.0"
 
 [[package]]
 name = "wtaid-game"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "windows 0.62.2",
 ]
 
 [[package]]
 name = "wtaid-glyphs"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5353,12 +5371,13 @@ dependencies = [
 
 [[package]]
 name = "wtaid-gui"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "clap",
  "eframe",
  "serde_json",
+ "winres",
  "wtaid-audio",
  "wtaid-config",
  "wtaid-expr",
@@ -5369,7 +5388,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-hud"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "display-info",
  "serde",
@@ -5380,7 +5399,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-neural"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "image",
  "ocrs",
@@ -5391,7 +5410,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-ocr"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "image",
  "thiserror 2.0.21",
@@ -5402,7 +5421,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-overlay"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "cc",
@@ -5425,7 +5444,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-telemetry"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
