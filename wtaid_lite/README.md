@@ -2,11 +2,14 @@
 
 **English** | [Русский](README_RU.md)
 
-An open-source HUD overlay for War Thunder — an alternative to
-[WTRTI](https://github.com/MeSoftHorny/WTRTI).
+An open-source HUD overlay for War Thunder.
 
 > Status: early public version, actively developed. The primary platform is
 > Windows; macOS and Linux are planned.
+
+## About
+
+WTAID stands for **War Thunder Additional Information on Display**.
 
 ## Features
 
@@ -18,7 +21,8 @@ An open-source HUD overlay for War Thunder — an alternative to
   model in the full build.
 - Read-only: no memory reading, injection, hooks or packet capture. Game
   pixels and OCR models stay on the computer.
-- Portable: settings, profiles, sounds and models live next to the executable.
+- Portable: settings, profiles, glyphs and sounds live in a single `config/`
+  folder next to the executable; OCR models stay in `models/`.
 
 ## Download
 
@@ -38,9 +42,12 @@ settings window. Windows SmartScreen may warn about an unsigned executable.
 1. Start War Thunder and select **Fullscreen window** in the graphics settings.
 2. Run `wtaid.exe`.
 3. Press **Start**. The HUD appears over the game.
-4. The **Profiles** tab edits the indicator layout. The **Settings** tab holds
-   the telemetry address, HUD refresh rate and language.
-5. The overlay hides when the game is minimized or not in focus.
+4. The **Profiles** tab edits the indicator layout. The **Sounds** tab
+   configures sound alerts. The **Settings** tab holds the telemetry address,
+   HUD refresh rate and language.
+5. The **Overlay** tab starts and stops the HUD and controls its visibility,
+   mouse click-through, hiding outside the aircraft, the window position and
+   the global hotkeys.
 
 Hotkeys (configurable, can be disabled):
 
@@ -61,13 +68,15 @@ The full build reads HUD numbers with a local neural model:
 
 ## Settings
 
-Everything lives next to the executable:
+All user data lives in the `config/` folder next to the executable, so it can be
+copied between versions in one go:
 
-- `config.json` — overlay, telemetry, hotkeys, language;
-- `profiles/` — indicator profiles;
-- `glyphs/` — calibrated HUD glyphs and anchors;
-- `sounds/` — sound alert files;
-- `models/` — OCR models (full build).
+- `config/config.json` — overlay, telemetry, hotkeys, language;
+- `config/profiles/` — indicator profiles;
+- `config/glyphs/` — calibrated HUD glyphs and anchors;
+- `config/sounds/` — sound alert files;
+- `config/selection.json` — which indicators the arrow hotkeys move;
+- `config/window.json` — the overlay's last position.
 
 ## Safety
 
@@ -78,6 +87,28 @@ WTAID reads only:
 
 There is no memory reading, DLL injection, hooking or network interception.
 The full release includes generic OCR models.
+
+## Stack and files
+
+- Rust (edition 2024) for both processes;
+- egui/eframe with the wgpu renderer for the settings window and the overlay;
+- local HTTP telemetry from `http://127.0.0.1:8111`;
+- `ureq` for HTTP, `rodio` for audio, `ocrs`/`rten` for local OCR;
+- Windows Graphics Capture for read-only window frames.
+
+```
+wtaid_lite/  (or wtaid_full/)
+├── wtaid.exe
+├── wtaid-overlay.exe
+├── models/                 ← read-only OCR models
+└── config/
+    ├── config.json
+    ├── selection.json
+    ├── window.json
+    ├── profiles/
+    ├── glyphs/
+    └── sounds/
+```
 
 ## License
 
