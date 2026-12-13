@@ -80,7 +80,7 @@ pub fn run(config: Config, config_path: PathBuf) -> anyhow::Result<()> {
             .with_inner_size([720.0, 560.0])
             .with_min_inner_size([620.0, 480.0])
             .with_icon(std::sync::Arc::new(icon)),
-        renderer: eframe::Renderer::Wgpu,
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
 
