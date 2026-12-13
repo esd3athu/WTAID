@@ -6,8 +6,8 @@ watches the file and redraws within half a second.
 
 ## File
 
-`profiles/<name>.json` next to the executable
-elsewhere. `config.json` → `overlay.profile` selects the file stem; the default
+Profiles live in `config/profiles/<name>.json` next to the executable.
+`config/config.json` → `overlay.profile` selects the file stem; the default
 is `default`. One profile is active at a time; per-aircraft switching is
 optional.
 
@@ -244,7 +244,7 @@ edge, on a timer or looped while the condition stays true. See
 Every `*.json` file in the profiles directory is a profile. The settings window
 lists them and provides create, duplicate, rename and delete. A new profile gets
 a monitor-sized canvas and the default seven indicators; a duplicate copies the
-current layout. The active name lives in `config.json` → `overlay.profile`, and
+current layout. The active name lives in `config/config.json` → `overlay.profile`, and
 the overlay switches to it within half a second without a restart.
 
 The last profile cannot be deleted; deleting the active one switches to the
@@ -270,7 +270,7 @@ feature is off by default:
 Keys are the `type` field from `/indicators` (not the display name).
 `default_profile` is used when the aircraft has no mapping; an empty string
 means «не менять» and keeps the current profile. The overlay switches on
-entering an aircraft, persists the choice to `config.json` so the settings
+entering an aircraft, persists the choice to `config/config.json` so the settings
 window follows, and does nothing in the hangar.
 A manual profile switch during the same aircraft is not overridden; editing the
 mapping or re-entering the aircraft applies it again. If the mapped profile file
@@ -305,8 +305,8 @@ A new profile starts with a canvas the size of the primary monitor (the button
 origin), so indicator coordinates line up with screen coordinates. If the game
 runs on a secondary monitor, set the canvas manually or move the window.
 
-The selection is written to `selection.json` next to the config; the overlay
-reads it so its arrow hotkeys know what to move.
+The selection is written to `config/selection.json`; the overlay reads it so
+its arrow hotkeys know what to move.
 
 ## Text indicators
 

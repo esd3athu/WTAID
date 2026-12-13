@@ -1599,15 +1599,17 @@ fn merge_positions(disk: &mut Profile, live: &Profile) {
 /// Whether a frame looks like an aircraft in play.
 ///
 /// `/state` `valid` is authoritative when the frame has it, but some game
-/// builds keep it true in the hangar with a zeroed aircraft. A frame with both
-/// zero airspeed and empty tanks is therefore treated as parked as well; a
-/// stationary aircraft on the runway still has fuel and stays visible.
+/// builds keep it true in the hangar with a zeroed aircraft. A frame with the
+/// landing gear fully extended and empty tanks is therefore treated as parked
+/// as well. Airspeed is not used: in the hangar it can jitter between 0 and
+/// 1 m/s and slip past a zero-speed check. A stationary aircraft on the runway
+/// still has fuel and stays visible when the gear is down.
 fn is_flying(readout: &Readout) -> bool {
     if !readout.valid {
         return false;
     }
-    match (readout.ias_mps, readout.fuel_kg) {
-        (Some(speed), Some(fuel)) => !(speed.abs() < 0.1 && fuel <= 0.01),
+    match (readout.gear_percent, readout.fuel_kg) {
+        (Some(gear), Some(fuel)) => !((gear - 100.0).abs() < 0.5 && fuel <= 0.01),
         _ => true,
     }
 }
@@ -2000,17 +2002,24 @@ mod tests {
     fn parked_frames_are_not_flying() {
         let mut readout = Readout {
             valid: true,
-            ias_mps: Some(0.0),
+            gear_percent: Some(100.0),
             fuel_kg: Some(0.0),
             ..Readout::default()
         };
+        assert!(!is_flying(&readout));
+
+        // Speed jitter in the hangar must not defeat the check.
+        readout.ias_mps = Some(1.0);
         assert!(!is_flying(&readout));
 
         readout.fuel_kg = Some(1000.0);
         assert!(is_flying(&readout));
 
         readout.fuel_kg = Some(0.0);
-        readout.ias_mps = Some(100.0);
+        readout.gear_percent = Some(0.0);
+        assert!(is_flying(&readout));
+
+        readout.gear_percent = None;
         assert!(is_flying(&readout));
 
         readout.valid = false;

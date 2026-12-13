@@ -1,14 +1,16 @@
 //! Persistent settings and runtime files shared by the GUI and the overlay.
 //!
-//! Everything lives in one directory, next to the executable, so the build
-//! folders are portable:
+//! All user data lives in a `config` directory next to the executable, so the
+//! build folders are portable and the data can be copied between versions as a
+//! single folder:
 //!
-//! * `config.json` — user settings, edited by the settings window and watched
-//!   by the overlay;
-//! * `window.json` — the overlay's last position, owned by the overlay; the GUI
-//!   only writes it to reset the position;
+//! * `config/config.json` — user settings, edited by the settings window and
+//!   watched by the overlay;
+//! * `config/window.json` — the overlay's last position, owned by the overlay;
+//!   the GUI only writes it to reset the position;
 //! * `overlay.heartbeat` — a PID refreshed every two seconds by the overlay, so
-//!   the GUI can tell whether it is running without any IPC.
+//!   the GUI can tell whether it is running without any IPC. It stays next to
+//!   the executable because it belongs to a running process, not to user data.
 //!
 //! Splitting ownership avoids the merge problem of two processes writing one
 //! file: the GUI never needs to preserve a position it does not care about, and
@@ -394,31 +396,75 @@ impl UiState {
     }
 }
 
-/// Directory for config and runtime files: next to the executable.
+/// Directory that holds the executable, the `models` folder and the runtime
+/// heartbeat.
+#[must_use]
+pub fn base_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Directory for user data: `config` next to the executable.
 ///
-/// Keeping everything beside the exe makes the build folders portable: copy
-/// `wtaid_lite` to another machine and the settings, profiles and sounds travel
-/// with it. On the first run an older per-user directory is copied over once:
-/// `%APPDATA%\wtaid`, the pre-rename `%APPDATA%\wthud`, or the XDG equivalents.
+/// Keeping settings, profiles, glyphs and sounds in one folder makes the build
+/// portable and lets the user carry the folder between versions. On the first
+/// run older data is migrated once, in this order:
+///
+/// 1. the previous portable layout, where these files sat next to the exe;
+/// 2. an older per-user directory: `%APPDATA%\wtaid`, the pre-rename
+///    `%APPDATA%\wthud`, or the XDG equivalents.
 #[must_use]
 pub fn config_dir() -> PathBuf {
     #[cfg(not(test))]
     {
         static MIGRATION: std::sync::Once = std::sync::Once::new();
         MIGRATION.call_once(|| {
-            if let Some(legacy) = legacy_config_dir() {
-                migrate(&legacy, &portable_config_dir());
+            let base = base_dir();
+            let target = base.join("config");
+            if target.join("config.json").is_file() {
+                return;
+            }
+            if base.join("config.json").is_file() {
+                migrate_portable_layout(&base, &target);
+            } else if let Some(legacy) = legacy_config_dir() {
+                migrate(&legacy, &target);
             }
         });
     }
-    portable_config_dir()
+    base_dir().join("config")
 }
 
-fn portable_config_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| PathBuf::from("."))
+/// User files from the pre-`config` portable layout, next to the executable.
+const PORTABLE_ITEMS: [&str; 6] = [
+    "config.json",
+    "selection.json",
+    "window.json",
+    "profiles",
+    "glyphs",
+    "sounds",
+];
+
+/// Move the old portable layout into `config`, without overwriting newer data.
+fn migrate_portable_layout(base: &Path, target: &Path) {
+    let _ = fs::create_dir_all(target);
+    for name in PORTABLE_ITEMS {
+        let from = base.join(name);
+        let to = target.join(name);
+        if !from.exists() || to.exists() {
+            continue;
+        }
+        if fs::rename(&from, &to).is_err() {
+            // The move can fail when another process has the file open; keep
+            // the old copy in that case and try again on the next launch.
+            if from.is_dir() {
+                copy_tree(&from, &to);
+            } else {
+                let _ = fs::copy(&from, &to);
+            }
+        }
+    }
 }
 
 #[cfg(not(test))]
@@ -460,8 +506,9 @@ fn copy_tree(source: &Path, target: &Path) {
     };
     let _ = fs::create_dir_all(target);
     for entry in entries.flatten() {
-        // The heartbeat belongs to a running overlay, never copy it.
-        if entry.file_name() == "overlay.heartbeat" {
+        // Runtime files belong to running processes, never copy them.
+        let name = entry.file_name();
+        if name == "overlay.heartbeat" || name == "pick.json" {
             continue;
         }
         let from = entry.path();
@@ -492,7 +539,7 @@ pub fn ui_state_path() -> PathBuf {
     config_dir().join("selection.json")
 }
 
-/// `sounds`: default directory for alert files, next to the executable.
+/// `config/sounds`: default directory for alert files.
 #[must_use]
 pub fn sounds_dir() -> PathBuf {
     config_dir().join("sounds")
@@ -505,7 +552,7 @@ pub fn ensure_sounds_dir() {
 }
 
 /// Resolve an alert sound path: absolute stays, relative is under the config
-/// directory (so `sounds/warning.wav` lives next to `config.json`).
+/// directory (so `sounds/warning.wav` means `config/sounds/warning.wav`).
 #[must_use]
 pub fn sound_path(file: &str) -> PathBuf {
     let path = PathBuf::from(file.trim());
@@ -613,16 +660,17 @@ pub fn unique_profile_name(preferred: &str) -> String {
     unique_profile_name_in(&profiles_dir(), preferred)
 }
 
-/// `pick.json`: a pending request to pick a text region in the game.
+/// `pick.json`: a pending request to pick a text region in the game. It is a
+/// runtime request, not user data, so it stays next to the executable.
 #[must_use]
 pub fn pick_path() -> PathBuf {
-    config_dir().join("pick.json")
+    base_dir().join("pick.json")
 }
 
-/// `overlay.heartbeat`.
+/// `overlay.heartbeat`, next to the executable.
 #[must_use]
 pub fn heartbeat_path() -> PathBuf {
-    config_dir().join("overlay.heartbeat")
+    base_dir().join("overlay.heartbeat")
 }
 
 /// Write the heartbeat with the current PID. Every write refreshes the file
@@ -770,6 +818,48 @@ mod tests {
         let kept = std::fs::read_to_string(target.join("config.json")).expect("read");
         assert_eq!(kept, "mine");
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn portable_layout_moves_user_files_into_config() {
+        let base = temporary("portable-layout");
+        fs::write(base.join("config.json"), b"{}").expect("config");
+        fs::write(base.join("selection.json"), b"{}").expect("selection");
+        fs::write(base.join("window.json"), b"{}").expect("window");
+        fs::create_dir_all(base.join("profiles")).expect("profiles");
+        fs::write(base.join("profiles/default.json"), b"{}").expect("profile");
+        fs::create_dir_all(base.join("glyphs")).expect("glyphs");
+        fs::write(base.join("glyphs/flare.json"), b"{}").expect("glyph");
+        fs::create_dir_all(base.join("sounds")).expect("sounds");
+        fs::write(base.join("sounds/warning.wav"), b"wav").expect("sound");
+        fs::create_dir_all(base.join("models")).expect("models");
+        fs::write(base.join("models/text.onnx"), b"onnx").expect("model");
+        fs::write(base.join("overlay.heartbeat"), b"123").expect("heartbeat");
+        fs::write(base.join("pick.json"), b"{}").expect("pick");
+
+        let target = base.join("config");
+        migrate_portable_layout(&base, &target);
+
+        assert!(target.join("config.json").is_file());
+        assert!(target.join("selection.json").is_file());
+        assert!(target.join("window.json").is_file());
+        assert!(target.join("profiles/default.json").is_file());
+        assert!(target.join("glyphs/flare.json").is_file());
+        assert!(target.join("sounds/warning.wav").is_file());
+        // Runtime files and read-only models stay next to the executable.
+        assert!(base.join("models/text.onnx").is_file());
+        assert!(base.join("overlay.heartbeat").is_file());
+        assert!(base.join("pick.json").is_file());
+        assert!(!base.join("config.json").exists());
+
+        // Never overwrite data the new layout already has.
+        fs::write(target.join("config.json"), b"mine").expect("edited");
+        fs::write(base.join("config.json"), b"{}").expect("legacy again");
+        migrate_portable_layout(&base, &target);
+        let kept = fs::read_to_string(target.join("config.json")).expect("read");
+        assert_eq!(kept, "mine");
+
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

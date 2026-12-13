@@ -197,7 +197,8 @@ with `0.3048`.
 `valid` is the authority on whether the player is in an aircraft. In the hangar
 some builds keep `/indicators` `valid` true with a zeroed aircraft, so the HUD
 prefers `/state` `valid` whenever the body is present, and additionally treats a
-frame with zero airspeed and zero fuel as parked.
+frame with fully extended landing gear and zero fuel as parked. Airspeed is not
+used for this: in the hangar it can jitter between 0 and 1 m/s.
 
 `N` is the engine number, 1-based. Only a single-engine jet was verified; the
 multi-engine path is covered by a synthetic unit test. The values are rounded

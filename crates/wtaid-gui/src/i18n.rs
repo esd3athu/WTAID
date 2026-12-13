@@ -214,8 +214,8 @@ fn lookup(russian: &'static str) -> &'static str {
         "Удалить выбранные" => "Delete selected",
         "Удалить профиль" => "Delete profile",
         "Условие" => "Condition",
-        "Условие — формула или порог по индикатору с холста. Звук — встроенный тон или WAV/OGG из папки sounds рядом с wtaid.exe. Громкость 40–50 % — комфортный уровень, выше — запас для тихих систем." => {
-            "Conditions are a formula or a threshold over an indicator on the canvas. The sound is a built-in tone or a WAV/OGG file from the sounds folder next to wtaid.exe. Volume 40–50 % is a comfortable level; above that is a reserve for quiet systems."
+        "Условие — формула или порог по индикатору с холста. Звук — встроенный тон или WAV/OGG из папки config/sounds. Громкость 40–50 % — комфортный уровень, выше — запас для тихих систем." => {
+            "Conditions are a formula or a threshold over an indicator on the canvas. The sound is a built-in tone or a WAV/OGG file from the config/sounds folder. Volume 40–50 % is a comfortable level; above that is a reserve for quiet systems."
         }
         "Холст" => "Canvas",
         "Цвет значения" => "Value colour",

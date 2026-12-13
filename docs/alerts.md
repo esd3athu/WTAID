@@ -87,8 +87,9 @@ is loaded.
 
 ## Sound files
 
-The `sounds` folder is created next to the executable on first launch. Put
-files there and reference them as `sounds/name.ogg`; absolute paths also work.
+The `config/sounds` folder is created next to the executable on first launch.
+Put files there and reference them as `sounds/name.ogg`; absolute paths also
+work.
 The overlay decodes WAV and OGG Vorbis. Missing or undecodable files are logged
 and skipped without stopping the overlay.
 
