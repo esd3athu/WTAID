@@ -208,7 +208,7 @@ pub fn run(
 
     let options = eframe::NativeOptions {
         viewport,
-        renderer: eframe::Renderer::Glow,
+        renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
 
@@ -413,8 +413,6 @@ struct Overlay {
     last_heartbeat: Instant,
     last_check: Instant,
     position: Option<egui::Pos2>,
-    #[cfg(windows)]
-    dwm_set: bool,
     position_dirty: bool,
     position_changed_at: Instant,
     dragging: bool,
@@ -527,8 +525,6 @@ impl Overlay {
             last_heartbeat: Instant::now(),
             last_check: Instant::now(),
             position: Some(position),
-            #[cfg(windows)]
-            dwm_set: false,
             position_dirty: false,
             position_changed_at: Instant::now(),
             dragging: false,
@@ -1559,20 +1555,7 @@ impl eframe::App for Overlay {
         [0.0, 0.0, 0.0, 0.0]
     }
 
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        #[cfg(not(windows))]
-        let _ = frame;
-
-        #[cfg(windows)]
-        if !self.dwm_set {
-            self.dwm_set = true;
-            if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(frame) {
-                if let raw_window_handle::RawWindowHandle::Win32(handle) = handle.as_raw() {
-                    let _ = wtaid_win::enable_dwm_transparency(handle.hwnd.get());
-                }
-            }
-        }
-
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_game_window(ctx);
         self.tick(ctx);
 
