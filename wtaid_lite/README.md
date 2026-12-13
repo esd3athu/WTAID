@@ -29,14 +29,14 @@ Each release contains two variants:
 - **WTAID** (`wtaid_full`) — the same plus `wtaid-tools.exe` and OCR models,
   so text indicators work immediately.
 
-Download the archive, extract it anywhere and run `wtaid.exe`. This is a
+Download the archive, extract it anywhere and run `WTAID.exe`. This is a
 portable application, so there is no installer. The overlay starts from the
 settings window. Windows SmartScreen may warn about an unsigned executable.
 
 ## Quick start
 
 1. Start War Thunder and select **Fullscreen window** in the graphics settings.
-2. Run `wtaid.exe`.
+2. Run `WTAID.exe`.
 3. Press **Start**. The HUD appears over the game.
 4. The **Profiles** tab edits the indicator layout. The **Sounds** tab
    configures sound alerts. The **Settings** tab holds the telemetry address,
@@ -94,7 +94,7 @@ The full release includes generic OCR models.
 
 ```
 wtaid_lite/  (or wtaid_full/)
-├── wtaid.exe
+├── WTAID.exe
 ├── wtaid-overlay.exe
 ├── models/                 ← read-only OCR models
 └── config/
