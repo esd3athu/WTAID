@@ -11,7 +11,7 @@ fn main() {
         let mut resource = winres::WindowsResource::new();
         resource.set_icon("wtaid.ico");
         resource.set("ProductName", "WTAID");
-        resource.set("FileDescription", "WTAID settings");
+        resource.set("FileDescription", "WTAID");
         resource
             .compile()
             .expect("failed to compile the Windows icon resource");
