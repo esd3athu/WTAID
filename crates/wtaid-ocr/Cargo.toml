@@ -14,6 +14,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(windows)'.dependencies]
 xcap = { version = "0.9", features = ["wgc"] }
+windows-capture = "2.0"
 windows-future = "0.3"
 windows = { version = "0.62", features = [
     "Foundation",

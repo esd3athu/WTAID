@@ -38,12 +38,13 @@ impl Worker {
             .join("models")
             .join("text-recognition.onnx");
         let engine = NeuralOcr::load_recognition(&models, true).ok()?;
+        let live = wtaid_ocr::LiveCapture::start(wtaid_game::GAME_WINDOW_TITLE).ok();
         let (sender, receiver) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = stop.clone();
         let handle = std::thread::Builder::new()
             .name("wtaid-text".to_string())
-            .spawn(move || run(items, sender, engine, active, thread_stop))
+            .spawn(move || run(items, sender, engine, live, active, thread_stop))
             .ok()?;
         Some(Self {
             values: receiver,
@@ -74,6 +75,7 @@ fn run(
     items: Arc<Mutex<Vec<TextItem>>>,
     sender: Sender<(usize, String)>,
     engine: NeuralOcr,
+    mut live: Option<wtaid_ocr::LiveCapture>,
     active: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
 ) {
@@ -111,12 +113,21 @@ fn run(
             std::thread::sleep(INTERVAL);
             continue;
         }
-        // One window capture per pass, not one per item. `capture` also grabs
-        // the whole window internally, so this is strictly less work for every
-        // additional text indicator.
-        let Ok(window) = wtaid_ocr::capture_window(wtaid_game::GAME_WINDOW_TITLE) else {
-            std::thread::sleep(INTERVAL);
-            continue;
+        // One persistent capture session, one frame per pass. Opening a new
+        // WGC/D3D11 session for every pass slowly grows the process.
+        let frame = live.as_ref().and_then(wtaid_ocr::LiveCapture::frame);
+        let window = match frame {
+            Some(frame) => frame,
+            None => {
+                if live.as_ref().is_none_or(wtaid_ocr::LiveCapture::is_closed) {
+                    live = wtaid_ocr::LiveCapture::start(wtaid_game::GAME_WINDOW_TITLE).ok();
+                }
+                let Some(frame) = live.as_ref().and_then(wtaid_ocr::LiveCapture::frame) else {
+                    std::thread::sleep(INTERVAL);
+                    continue;
+                };
+                frame
+            }
         };
         for (index, item) in snapshot.iter().enumerate() {
             if !item.visible {
