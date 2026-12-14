@@ -1,8 +1,9 @@
 name: release-assets
 
 # Mirror the release archives into the build folders committed in the
-# repository, so downloading them from the branch gives the same files as the
-# release. Runs when a stable release is published or edited, and on demand.
+# repository, on both dev and main, so downloading them from a branch gives the
+# same files as the release. Runs when a stable release is published or edited,
+# and on demand.
 on:
   release:
     types: [published, edited, released]
@@ -40,15 +41,7 @@ jobs:
             --pattern 'WTAID-Lite-*.zip' --pattern 'WTAID-Full-*.zip' --clobber
           ls -la dist
 
-      - name: Replace the build folders
-        run: |
-          set -euo pipefail
-          rm -rf wtaid_lite wtaid_full
-          for archive in dist/*.zip; do unzip -q "$archive" -d .; done
-          test -f wtaid_lite/wtaid-overlay.exe
-          test -f wtaid_full/wtaid-overlay.exe
-
-      - name: Commit and merge
+      - name: Sync the build folders on dev and main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -56,20 +49,44 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f -A wtaid_lite wtaid_full
+
+          # Check out <branch> and unpack the release archives over the build
+          # folders, staging whatever differs.
+          prepare() {
+            local branch="$1"
+            git fetch -q origin "$branch"
+            git checkout -q --force -B "sync-$branch" "origin/$branch"
+            rm -rf wtaid_lite wtaid_full
+            for archive in dist/*.zip; do unzip -q "$archive" -d .; done
+            test -f wtaid_lite/wtaid-overlay.exe
+            test -f wtaid_full/wtaid-overlay.exe
+            git add -f -A wtaid_lite wtaid_full
+          }
+
+          # dev is not protected: commit and push straight to it.
+          prepare dev
           if git diff --cached --quiet; then
-            echo "The build folders already match $TAG"
+            echo "dev already matches $TAG"
+          else
+            git commit -q -m "release: sync build folders with $TAG"
+            git push -q origin HEAD:dev
+            echo "dev updated"
+          fi
+
+          # main is protected: open a pull request and let the bot merge it.
+          prepare main
+          if git diff --cached --quiet; then
+            echo "main already matches $TAG"
             exit 0
           fi
-          branch="release-assets"
-          git checkout -B "$branch"
-          git commit -m "release: sync build folders with $TAG"
-          git push -f origin "$branch"
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --base main --state open --json number --jq '.[0].number // empty')
+          git commit -q -m "release: sync build folders with $TAG"
+          git push -q -f origin HEAD:refs/heads/release-assets
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head release-assets --base main --state open --json number --jq '.[0].number // empty')
           if [ -z "$pr" ]; then
-            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head release-assets \
               --title "Sync build folders with $TAG" \
               --body "Automated: mirrors the release archives of $TAG into \`wtaid_lite/\` and \`wtaid_full/\`."
-            pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --base main --state open --json number --jq '.[0].number')
+            pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head release-assets --base main --state open --json number --jq '.[0].number')
           fi
           gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --merge --delete-branch
+          echo "main updated via PR #$pr"
