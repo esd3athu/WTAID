@@ -404,6 +404,10 @@ struct Overlay {
     active_aircraft: Option<String>,
     smoothed: Vec<Option<f64>>,
     smoothers: Vec<Smoother>,
+    /// Reused per frame: smoothing reads the indicators through it.
+    raw_values: Vec<Option<f64>>,
+    /// Smoothing settings, rebuilt only when the profile changes.
+    smoother_specs: Vec<(Field, u8, Option<f64>)>,
     compiled: Vec<CompiledIndicator>,
     alert_conditions: Vec<Result<Expression, String>>,
     alert_engine: AlertEngine,
@@ -516,6 +520,8 @@ impl Overlay {
             active_aircraft: None,
             smoothed: Vec::new(),
             smoothers: Vec::new(),
+            raw_values: Vec::new(),
+            smoother_specs: Vec::new(),
             compiled: Vec::new(),
             alert_conditions: Vec::new(),
             alert_engine: AlertEngine::new(),
@@ -856,7 +862,7 @@ impl Overlay {
     /// undone: this only runs when the aircraft type changes.
     fn bind_aircraft(&mut self, ui: &mut Ui<'_>) {
         let (valid, aircraft) = match &self.latest {
-            Some(hud) => (hud.readout.valid, hud.readout.aircraft.clone()),
+            Some(hud) => (hud.readout.valid, hud.readout.aircraft.as_deref()),
             None => {
                 self.active_aircraft = None;
                 return;
@@ -869,10 +875,10 @@ impl Overlay {
         let Some(aircraft) = aircraft else {
             return;
         };
-        if self.active_aircraft.as_deref() == Some(aircraft.as_str()) {
+        if self.active_aircraft.as_deref() == Some(aircraft) {
             return;
         }
-        self.active_aircraft = Some(aircraft.clone());
+        self.active_aircraft = Some(aircraft.to_string());
         self.smoothed.clear();
         self.smoothers.clear();
         if !self.config.aircraft.enabled {
@@ -881,7 +887,7 @@ impl Overlay {
         let mapped = self
             .config
             .aircraft
-            .profile_for(&aircraft)
+            .profile_for(aircraft)
             .map(ToString::to_string);
         let standard = self.config.aircraft.default_profile.trim();
         let Some(target) = mapped.or_else(|| (!standard.is_empty()).then(|| standard.to_string()))
@@ -939,39 +945,29 @@ impl Overlay {
         }
 
         let t_ms = hud.t_ms;
-        let raw: Vec<Option<f64>> = self
-            .profile
-            .indicators
-            .iter()
-            .enumerate()
-            .map(|(index, indicator)| {
-                indicator_raw_value(
-                    indicator,
-                    self.compiled.get(index),
-                    &hud.readout,
-                    &hud.fuel,
-                    &hud.dynamics,
-                )
-            })
-            .collect();
-        let specs: Vec<(Field, u8, Option<f64>)> = self
-            .profile
-            .indicators
-            .iter()
-            .map(|indicator| {
-                (
-                    indicator.field,
-                    indicator.engine,
-                    indicator.smoothing_seconds(),
-                )
-            })
-            .collect();
+        self.raw_values.clear();
+        self.raw_values
+            .extend(
+                self.profile
+                    .indicators
+                    .iter()
+                    .enumerate()
+                    .map(|(index, indicator)| {
+                        indicator_raw_value(
+                            indicator,
+                            self.compiled.get(index),
+                            &hud.readout,
+                            &hud.fuel,
+                            &hud.dynamics,
+                        )
+                    }),
+            );
 
         self.smoothed.resize(count, None);
         if self.smoothers.len() != count {
             self.smoothers.clear();
             self.smoothers.reserve(count);
-            for (field, engine, tau) in &specs {
+            for (field, engine, tau) in &self.smoother_specs {
                 self.smoothers.push(Smoother {
                     field: *field,
                     engine: *engine,
@@ -980,8 +976,9 @@ impl Overlay {
             }
         }
 
-        for (index, (field, engine, tau)) in specs.into_iter().enumerate() {
-            let Some(raw) = raw[index] else {
+        for index in 0..count {
+            let (field, engine, tau) = self.smoother_specs[index];
+            let Some(raw) = self.raw_values[index] else {
                 self.smoothed[index] = None;
                 if let Some(smoother) = self.smoothers.get_mut(index) {
                     smoother.filter.reset();
@@ -1020,6 +1017,18 @@ impl Overlay {
                     .iter()
                     .map(|rule| rule.when.as_deref().map(compile_source))
                     .collect(),
+            })
+            .collect();
+        self.smoother_specs = self
+            .profile
+            .indicators
+            .iter()
+            .map(|indicator| {
+                (
+                    indicator.field,
+                    indicator.engine,
+                    indicator.smoothing_seconds(),
+                )
             })
             .collect();
         self.alert_conditions = self
