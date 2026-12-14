@@ -1,4 +1,4 @@
-OCR models: text-detection.onnx and text-recognition.onnx
+﻿OCR models: text-detection.onnx and text-recognition.onnx
 
 Ocrs models (https://github.com/robertknight/ocrs-models), trained on the
 HierText dataset by Google Research. Licensed under Creative Commons
