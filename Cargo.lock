@@ -1185,7 +1185,6 @@ dependencies = [
  "objc2-foundation 0.2.2",
  "parking_lot",
  "percent-encoding",
- "pollster 0.4.0",
  "profiling",
  "raw-window-handle",
  "static_assertions",
@@ -1193,7 +1192,6 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
- "wgpu",
  "winapi",
  "windows-sys 0.59.0",
  "winit",
@@ -3149,12 +3147,6 @@ dependencies = [
 
 [[package]]
 name = "pollster"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
-
-[[package]]
-name = "pollster"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab"
@@ -4829,6 +4821,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "windows-capture"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09046acbe9b6d039cde50e8c8178d95bb0f9b33ed7feccc4465dadc5404b31b4"
+dependencies = [
+ "parking_lot",
+ "rayon",
+ "thiserror 2.0.21",
+ "windows 0.62.2",
+ "windows-future 0.3.2",
+]
+
+[[package]]
 name = "windows-collections"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5319,7 +5324,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "wtaid-audio"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "rodio",
  "wtaid-hud",
@@ -5327,7 +5332,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-cli"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -5342,7 +5347,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-config"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5351,18 +5356,18 @@ dependencies = [
 
 [[package]]
 name = "wtaid-expr"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "wtaid-game"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "windows 0.62.2",
 ]
 
 [[package]]
 name = "wtaid-glyphs"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5371,7 +5376,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-gui"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -5388,7 +5393,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-hud"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "display-info",
  "serde",
@@ -5399,7 +5404,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-neural"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "image",
  "ocrs",
@@ -5410,27 +5415,29 @@ dependencies = [
 
 [[package]]
 name = "wtaid-ocr"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "image",
  "thiserror 2.0.21",
  "windows 0.62.2",
+ "windows-capture",
  "windows-future 0.3.2",
  "xcap",
 ]
 
 [[package]]
 name = "wtaid-overlay"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "cc",
  "clap",
  "display-info",
- "eframe",
  "global-hotkey",
  "serde",
  "serde_json",
+ "windows 0.62.2",
+ "windows-numerics 0.3.1",
  "wtaid-audio",
  "wtaid-config",
  "wtaid-expr",
@@ -5444,7 +5451,7 @@ dependencies = [
 
 [[package]]
 name = "wtaid-telemetry"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5506,7 +5513,7 @@ dependencies = [
  "objc2-screen-capture-kit",
  "percent-encoding",
  "pipewire",
- "pollster 1.0.3",
+ "pollster",
  "rand",
  "scopeguard",
  "serde",

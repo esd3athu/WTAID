@@ -132,6 +132,18 @@ the profile. Left mouse drags a box, right-click undoes the last box, Esc
 cancels. The frozen frame means a paused game is fine; War Thunder has to be
 running and not minimized.
 
+War Thunder keeps the cursor captured while the aircraft is flying: mouse aim
+snaps it back to the centre, and dragging the boxes becomes impractical. Either
+pick while the cursor is free, or calibrate from a screenshot without the
+picker:
+
+```powershell
+wtaid-tools glyphs anchor calibrate --image shot.png --label-region 74,219,82,26 --value-region 227,219,32,26 --name flares
+```
+
+Then put the anchor name and the search band (the two boxes plus slack) into
+the item in `profiles/<name>.json`.
+
 **Проверить чтение** runs `wtaid-tools neural` with the item's anchor, search
 area and scale and shows the digits the model read (or the error). Use it after
 picking to confirm that the digits are readable in the current lighting.

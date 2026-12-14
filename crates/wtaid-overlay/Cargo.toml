@@ -32,7 +32,6 @@ anyhow.workspace = true
 clap.workspace = true
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
-eframe = { version = "0.32", features = ["wgpu"] }
 global-hotkey = "0.10"
 
 [build-dependencies]
@@ -40,6 +39,27 @@ cc = "1"
 
 [target.'cfg(windows)'.dependencies]
 display-info = "0.5"
+windows-numerics = "0.3"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Foundation_Numerics",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectComposition",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Media",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
-[lints]
-workspace = true
+[lints.rust]
+# The window, Direct2D and DirectComposition calls are unsafe; the rest of the
+# workspace forbids unsafe code, this crate opts out deliberately.
+unsafe_code = "allow"

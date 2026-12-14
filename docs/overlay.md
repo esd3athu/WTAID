@@ -10,6 +10,11 @@ hand is independent. See [`gui.md`](gui.md).
 
 - borderless, transparent and always on top; only the text is drawn, with a dark
   outline. `overlay.backdrop` in the config draws a dark panel behind it;
+- drawn with Direct2D into a Direct3D 11 swap chain that DirectComposition puts
+  on screen with premultiplied alpha. Transparency is per pixel, so there is no
+  colour key, no layered-window blend and no DWM blur behind. The drawing
+  context is scaled by the monitor DPI and text is laid out by DirectWrite
+  (Segoe UI for labels, Consolas for numbers, so digits do not jump);
 - the window is the profile canvas × `overlay.scale`; every indicator has its own
   `x`, `y`, font size and value width inside that canvas;
 - click-through unless `overlay.click_through` is off; with it off the whole
@@ -129,8 +134,8 @@ expression language on top of the profile format.
 ## MSI Afterburner / RTSS
 
 RivaTuner Statistics Server injects into every process that presents a
-Direct3D or OpenGL swapchain, and the overlay presents a transparent `wgpu`
-window. RTSS would draw its OSD into the game and into the overlay window, so
+Direct3D or OpenGL swapchain, and the overlay presents a transparent Direct3D 11
+swapchain. RTSS would draw its OSD into the game and into the overlay window, so
 the same stats appear twice.
 
 `wtaid-overlay.exe` exports the `RTSSHooksCompatibility` symbol, which tells
@@ -152,9 +157,9 @@ in front: alt-tab, the Start menu, a browser. Borderless War Thunder is not
 minimized by alt-tab, so checking `IsIconic` alone would miss it.
 
 Hiding means the HUD stops drawing. The window itself stays transparent and
-click-through, so the event loop keeps running and the same check can show the
-HUD again. Hiding the OS window instead would stop eframe's updates and leave no
-way to bring it back.
+click-through, so the frame loop keeps running and the same check can show the
+HUD again. Hiding the OS window instead would stop the loop and leave no way to
+bring it back.
 
 It does not hide while the overlay itself is interactive (click-through off),
 because setting the HUD up takes the focus away from the game. The option

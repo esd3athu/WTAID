@@ -12,11 +12,46 @@
 //!
 //! ```no_run
 //! use wtaid_ocr::{Region, capture_and_recognize};
-//!
 //! let region = Region::parse("100,100,400,60").expect("region");
 //! let preview = capture_and_recognize("War Thunder", region).expect("OCR");
 //! println!("{}", preview.text);
 //! ```
+
+#[cfg(windows)]
+mod live;
+#[cfg(windows)]
+pub use live::LiveCapture;
+
+/// Not on Windows: no persistent capture is available.
+#[cfg(not(windows))]
+#[derive(Debug)]
+pub struct LiveCapture;
+
+#[cfg(not(windows))]
+impl LiveCapture {
+    /// Unavailable outside Windows.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`OcrError::Capture`].
+    pub fn start(_title: &str) -> Result<Self, OcrError> {
+        Err(OcrError::Capture(
+            "persistent capture is Windows-only".to_string(),
+        ))
+    }
+
+    /// No frame outside Windows.
+    #[must_use]
+    pub fn frame(&self) -> Option<Frame> {
+        None
+    }
+
+    /// Always closed outside Windows.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        true
+    }
+}
 
 use std::path::Path;
 

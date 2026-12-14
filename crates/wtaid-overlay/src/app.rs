@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::time::{Duration, Instant, SystemTime};
 
-use eframe::egui;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use wtaid_audio::{AlertEngine, LoopAction, SoundPlayer};
@@ -28,12 +27,14 @@ use wtaid_telemetry::{
     Dynamics, DynamicsMonitor, Event, FuelMonitor, FuelStatus, Poller, Readout, TimeEma,
 };
 
-const BORDER: egui::Color32 = egui::Color32::from_rgba_premultiplied(35, 35, 35, 35);
-const SHADOW: egui::Color32 = egui::Color32::from_rgba_premultiplied(0, 0, 0, 210);
-const LABEL: egui::Color32 = egui::Color32::from_rgba_premultiplied(205, 205, 205, 255);
-const VALUE: egui::Color32 = egui::Color32::from_rgba_premultiplied(245, 245, 245, 255);
-const MISSING: egui::Color32 = egui::Color32::from_rgba_premultiplied(150, 150, 150, 255);
-const WARNING: egui::Color32 = egui::Color32::from_rgba_premultiplied(235, 185, 95, 255);
+use crate::ui::{Align, Color, Font, Pos2, Stroke, Ui, Vec2, pos2, vec2};
+
+const BORDER: Color = Color::rgba(255, 255, 255, 35);
+const SHADOW: Color = Color::rgba(0, 0, 0, 210);
+const LABEL: Color = Color::rgb(205, 205, 205);
+const VALUE: Color = Color::rgb(245, 245, 245);
+const MISSING: Color = Color::rgb(150, 150, 150);
+const WARNING: Color = Color::rgb(235, 185, 95);
 
 /// How often to re-read the monitor layout (hotplug, resolution change).
 const MONITOR_REFRESH: Duration = Duration::from_secs(3);
@@ -124,9 +125,9 @@ impl Monitors {
         self.refreshed = Instant::now();
     }
 
-    /// Keep a window of `size` (egui points) inside a monitor. `ppp` converts
-    /// egui points to the physical pixels `display-info` reports.
-    fn clamp(&self, position: egui::Pos2, size: egui::Vec2, ppp: f32) -> egui::Pos2 {
+    /// Keep a window of `size` (points) inside a monitor. `ppp` converts
+    /// points to the physical pixels `display-info` reports.
+    fn clamp(&self, position: Pos2, size: Vec2, ppp: f32) -> Pos2 {
         if self.rects.is_empty() {
             return position;
         }
@@ -158,7 +159,7 @@ impl Monitors {
             .expect("checked non-empty");
 
         let (x, y) = best.clamp(x, y, width, height);
-        egui::pos2(x / ppp, y / ppp)
+        pos2(x / ppp, y / ppp)
     }
 }
 
@@ -187,51 +188,32 @@ pub fn run(
     let stored = WindowState::load(&window_state_path());
     let position = stored
         .position
-        .map(|[x, y]| egui::pos2(x, y))
-        .unwrap_or_else(|| egui::pos2(24.0, 24.0));
+        .map(|[x, y]| pos2(x, y))
+        .unwrap_or_else(|| pos2(24.0, 24.0));
     let size = window_size(&profile, config.overlay.scale);
-
-    let viewport = egui::ViewportBuilder::default()
-        .with_title("WTAID")
-        .with_inner_size(size)
-        .with_min_inner_size(size)
-        .with_position(position)
-        .with_resizable(false)
-        .with_decorations(false)
-        .with_transparent(true)
-        .with_always_on_top()
-        .with_taskbar(false)
+    let options = crate::host::Options {
+        title: "WTAID".to_string(),
+        position,
+        size,
         // Opening a window that takes focus pauses War Thunder, which pauses
-        // the telemetry. Stay in the background from the start.
-        .with_active(false)
-        .with_mouse_passthrough(!launch.interactive && config.overlay.click_through);
-
-    let options = eframe::NativeOptions {
-        viewport,
-        renderer: eframe::Renderer::Wgpu,
-        ..Default::default()
+        // the telemetry. Start in the background, click-through when asked.
+        click_through: !launch.interactive && config.overlay.click_through,
     };
 
-    eframe::run_native(
-        "wtaid",
-        options,
-        Box::new(move |_cc| {
-            Ok(Box::new(Overlay::new(
-                config,
-                config_path,
-                profile,
-                profile_path,
-                launch,
-                poller,
-                position,
-            )))
-        }),
-    )
-    .map_err(|error| anyhow::anyhow!("cannot start the overlay window: {error}"))
+    let mut overlay = Overlay::new(
+        config,
+        config_path,
+        profile,
+        profile_path,
+        launch,
+        poller,
+        position,
+    );
+    crate::host::run(options, |ui| overlay.frame(ui))
 }
 
-fn window_size(profile: &Profile, scale: f32) -> egui::Vec2 {
-    egui::vec2(profile.canvas.width, profile.canvas.height) * scale
+fn window_size(profile: &Profile, scale: f32) -> Vec2 {
+    vec2(profile.canvas.width, profile.canvas.height) * scale
 }
 
 /// One displayed frame: the HUD model plus the stateful fuel estimate.
@@ -412,7 +394,7 @@ struct Overlay {
     heartbeat: PathBuf,
     last_heartbeat: Instant,
     last_check: Instant,
-    position: Option<egui::Pos2>,
+    position: Option<Pos2>,
     position_dirty: bool,
     position_changed_at: Instant,
     dragging: bool,
@@ -422,6 +404,12 @@ struct Overlay {
     active_aircraft: Option<String>,
     smoothed: Vec<Option<f64>>,
     smoothers: Vec<Smoother>,
+    /// Reused per frame: smoothing reads the indicators through it.
+    raw_values: Vec<Option<f64>>,
+    /// Smoothing settings, rebuilt only when the profile changes.
+    smoother_specs: Vec<(Field, u8, Option<f64>)>,
+    /// When the last frame with valid telemetry arrived.
+    last_valid_frame: Option<Instant>,
     compiled: Vec<CompiledIndicator>,
     alert_conditions: Vec<Result<Expression, String>>,
     alert_engine: AlertEngine,
@@ -446,7 +434,7 @@ struct Overlay {
     picker: Option<crate::pick::Picker>,
     /// Position to restore when the picker closes.
     #[cfg(feature = "text")]
-    picker_position: Option<egui::Pos2>,
+    picker_position: Option<Pos2>,
     /// Temporary global Escape while the picker is open.
     #[cfg(feature = "text")]
     picker_escape: Option<HotKey>,
@@ -460,7 +448,7 @@ impl Overlay {
         profile_path: PathBuf,
         launch: Launch,
         poller: Poller,
-        position: egui::Pos2,
+        position: Pos2,
     ) -> Self {
         let heartbeat = heartbeat_path();
         let _ = write_heartbeat(&heartbeat, process::id());
@@ -534,6 +522,9 @@ impl Overlay {
             active_aircraft: None,
             smoothed: Vec::new(),
             smoothers: Vec::new(),
+            raw_values: Vec::new(),
+            smoother_specs: Vec::new(),
+            last_valid_frame: None,
             compiled: Vec::new(),
             alert_conditions: Vec::new(),
             alert_engine: AlertEngine::new(),
@@ -571,6 +562,22 @@ impl Overlay {
             match event {
                 Event::Snapshot(snapshot) => {
                     let readout = snapshot.readout();
+                    // An invalid frame is not always a departure: the game's
+                    // local server stalls for a second or two while loading,
+                    // and a respawn goes through a brief `valid: false`. With
+                    // `hide_in_hangar` each of those used to blink the HUD.
+                    // Keep the last good frame for a few seconds and only
+                    // believe a lasting invalid state.
+                    if !readout.valid {
+                        let recent = self
+                            .last_valid_frame
+                            .is_some_and(|at| at.elapsed() < Duration::from_secs(5));
+                        if recent {
+                            continue;
+                        }
+                    } else {
+                        self.last_valid_frame = Some(Instant::now());
+                    }
                     let fuel = self.monitor.update(snapshot.fetched_at_ms, &readout);
                     let mut dynamics = self.dynamics.update(snapshot.fetched_at_ms, &readout);
                     let flying = is_flying(&readout);
@@ -611,7 +618,7 @@ impl Overlay {
         }
     }
 
-    fn drain_hotkeys(&mut self, ctx: &egui::Context) {
+    fn drain_hotkeys(&mut self, ui: &mut Ui<'_>) {
         while let Ok(event) = GlobalHotKeyEvent::receiver().try_recv() {
             let Some(action) = self.hotkeys.as_ref().and_then(|keys| keys.action(event.id)) else {
                 continue;
@@ -623,10 +630,10 @@ impl Overlay {
                 Action::Up => self.held.up = down,
                 Action::Down => self.held.down = down,
                 Action::ToggleVisible if down => self.toggle_visible(),
-                Action::ResetPosition if down => self.reset_position(ctx),
-                Action::Quit if down => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                Action::ResetPosition if down => self.reset_position(ui),
+                Action::Quit if down => ui.close(),
                 #[cfg(feature = "text")]
-                Action::CancelPick if down && self.picker.is_some() => self.close_picker(ctx),
+                Action::CancelPick if down && self.picker.is_some() => self.close_picker(ui),
                 _ => {}
             }
         }
@@ -647,9 +654,9 @@ impl Overlay {
         }
     }
 
-    fn reset_position(&mut self, ctx: &egui::Context) {
-        let target = egui::pos2(24.0, 24.0);
-        ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(target));
+    fn reset_position(&mut self, ui: &mut Ui<'_>) {
+        let target = pos2(24.0, 24.0);
+        ui.set_position(target);
         self.position = Some(target);
         self.save_window_state();
     }
@@ -658,7 +665,7 @@ impl Overlay {
     /// selected, while a direction is held. The overlay window itself stays put
     /// so the canvas coordinates keep matching the screen.
     fn move_indicators(&mut self) {
-        let mut delta = egui::Vec2::ZERO;
+        let mut delta = Vec2::ZERO;
         if self.held.left {
             delta.x -= self.config.hotkeys.move_step;
         }
@@ -722,7 +729,7 @@ impl Overlay {
 
     /// Pull the window back if it ended up outside every monitor. Runs every
     /// frame except while the user is dragging, where the OS owns the position.
-    fn keep_on_screen(&mut self, ctx: &egui::Context) {
+    fn keep_on_screen(&mut self, ui: &mut Ui<'_>) {
         if self.dragging {
             return;
         }
@@ -730,40 +737,36 @@ impl Overlay {
         if self.picker.is_some() {
             return;
         }
-        let Some(current) = reported_position(ctx).or(self.position) else {
+        let Some(current) = ui.outer_position().or(self.position) else {
             return;
         };
         let size = window_size(&self.profile, self.config.overlay.scale);
-        let target = self.monitors.clamp(current, size, ctx.pixels_per_point());
+        let target = self.monitors.clamp(current, size, ui.pixels_per_point());
         if (target - current).length() > 0.5 {
-            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(target));
+            ui.set_position(target);
             self.position = Some(target);
             self.position_dirty = true;
             self.position_changed_at = Instant::now();
         }
     }
 
-    fn handle_drag(&mut self, ctx: &egui::Context) {
+    fn handle_drag(&mut self, ui: &mut Ui<'_>) {
         if !self.draggable() {
             self.dragging = false;
             return;
         }
-        let (pressed, down) = ctx.input(|input| {
-            (
-                input.pointer.primary_pressed(),
-                input.pointer.primary_down(),
-            )
-        });
+        let input = ui.input();
+        let (pressed, down) = (input.primary_pressed, input.primary_down);
         if pressed {
-            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+            ui.start_drag();
             self.dragging = true;
         }
         if self.dragging && !down {
             self.dragging = false;
-            if let Some(position) = reported_position(ctx) {
+            if let Some(position) = ui.outer_position() {
                 let size = window_size(&self.profile, self.config.overlay.scale);
-                let position = self.monitors.clamp(position, size, ctx.pixels_per_point());
-                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(position));
+                let position = self.monitors.clamp(position, size, ui.pixels_per_point());
+                ui.set_position(position);
                 self.position = Some(position);
                 self.position_dirty = true;
                 self.position_changed_at = Instant::now();
@@ -771,7 +774,7 @@ impl Overlay {
         }
     }
 
-    fn check_files(&mut self, ctx: &egui::Context) {
+    fn check_files(&mut self, ui: &mut Ui<'_>) {
         if self.last_check.elapsed() < Duration::from_millis(400) {
             return;
         }
@@ -781,7 +784,7 @@ impl Overlay {
         if config_mtime != self.config_mtime {
             self.config_mtime = config_mtime;
             if let Ok(fresh) = Config::load(&self.config_path) {
-                self.apply_config(fresh, ctx);
+                self.apply_config(fresh, ui);
             }
         }
 
@@ -790,7 +793,7 @@ impl Overlay {
             if profile_mtime != self.profile_mtime {
                 self.profile_mtime = profile_mtime;
                 if let Ok(fresh) = Profile::load(&self.profile_path) {
-                    self.apply_profile(fresh, ctx);
+                    self.apply_profile(fresh, ui);
                 }
             }
         }
@@ -804,7 +807,7 @@ impl Overlay {
         }
 
         #[cfg(feature = "text")]
-        self.poll_pick(ctx);
+        self.poll_pick(ui);
 
         let window_mtime = modified(&self.window_path);
         if window_mtime != self.window_mtime {
@@ -812,21 +815,19 @@ impl Overlay {
             let state = WindowState::load(&self.window_path);
             if let Some([x, y]) = state.position {
                 let size = window_size(&self.profile, self.config.overlay.scale);
-                let target = self
-                    .monitors
-                    .clamp(egui::pos2(x, y), size, ctx.pixels_per_point());
+                let target = self.monitors.clamp(pos2(x, y), size, ui.pixels_per_point());
                 if self
                     .position
                     .is_none_or(|current| (current - target).length() > 1.0)
                 {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(target));
+                    ui.set_position(target);
                     self.position = Some(target);
                 }
             }
         }
     }
 
-    fn apply_config(&mut self, fresh: Config, ctx: &egui::Context) {
+    fn apply_config(&mut self, fresh: Config, ui: &mut Ui<'_>) {
         let scale_changed = (fresh.overlay.scale - self.config.overlay.scale).abs() > f32::EPSILON;
         let click_through_changed =
             fresh.overlay.click_through != self.config.overlay.click_through;
@@ -862,14 +863,12 @@ impl Overlay {
                 .retain(|index| *index < self.profile.indicators.len());
             self.smoothed.clear();
             self.smoothers.clear();
-            self.resize_to_canvas(ctx);
+            self.resize_to_canvas(ui);
         } else if scale_changed {
-            self.resize_to_canvas(ctx);
+            self.resize_to_canvas(ui);
         }
         if click_through_changed {
-            ctx.send_viewport_cmd(egui::ViewportCommand::MousePassthrough(
-                !self.interactive && self.config.overlay.click_through,
-            ));
+            ui.set_click_through(!self.interactive && self.config.overlay.click_through);
         }
         if hotkeys_changed {
             self.hotkeys = new_hotkeys(&self.config.hotkeys);
@@ -880,9 +879,9 @@ impl Overlay {
     /// Switch to the mapped profile when entering an aircraft, if the optional
     /// binding is enabled. A manual profile switch in the same aircraft is not
     /// undone: this only runs when the aircraft type changes.
-    fn bind_aircraft(&mut self, ctx: &egui::Context) {
+    fn bind_aircraft(&mut self, ui: &mut Ui<'_>) {
         let (valid, aircraft) = match &self.latest {
-            Some(hud) => (hud.readout.valid, hud.readout.aircraft.clone()),
+            Some(hud) => (hud.readout.valid, hud.readout.aircraft.as_deref()),
             None => {
                 self.active_aircraft = None;
                 return;
@@ -895,10 +894,10 @@ impl Overlay {
         let Some(aircraft) = aircraft else {
             return;
         };
-        if self.active_aircraft.as_deref() == Some(aircraft.as_str()) {
+        if self.active_aircraft.as_deref() == Some(aircraft) {
             return;
         }
-        self.active_aircraft = Some(aircraft.clone());
+        self.active_aircraft = Some(aircraft.to_string());
         self.smoothed.clear();
         self.smoothers.clear();
         if !self.config.aircraft.enabled {
@@ -907,7 +906,7 @@ impl Overlay {
         let mapped = self
             .config
             .aircraft
-            .profile_for(&aircraft)
+            .profile_for(aircraft)
             .map(ToString::to_string);
         let standard = self.config.aircraft.default_profile.trim();
         let Some(target) = mapped.or_else(|| (!standard.is_empty()).then(|| standard.to_string()))
@@ -933,7 +932,7 @@ impl Overlay {
         self.compile_profile();
         self.selection
             .retain(|index| *index < self.profile.indicators.len());
-        self.resize_to_canvas(ctx);
+        self.resize_to_canvas(ui);
         self.config.overlay.profile = target.clone();
         match Config::update(&self.config_path, |config| {
             config.overlay.profile = target.clone();
@@ -965,39 +964,29 @@ impl Overlay {
         }
 
         let t_ms = hud.t_ms;
-        let raw: Vec<Option<f64>> = self
-            .profile
-            .indicators
-            .iter()
-            .enumerate()
-            .map(|(index, indicator)| {
-                indicator_raw_value(
-                    indicator,
-                    self.compiled.get(index),
-                    &hud.readout,
-                    &hud.fuel,
-                    &hud.dynamics,
-                )
-            })
-            .collect();
-        let specs: Vec<(Field, u8, Option<f64>)> = self
-            .profile
-            .indicators
-            .iter()
-            .map(|indicator| {
-                (
-                    indicator.field,
-                    indicator.engine,
-                    indicator.smoothing_seconds(),
-                )
-            })
-            .collect();
+        self.raw_values.clear();
+        self.raw_values
+            .extend(
+                self.profile
+                    .indicators
+                    .iter()
+                    .enumerate()
+                    .map(|(index, indicator)| {
+                        indicator_raw_value(
+                            indicator,
+                            self.compiled.get(index),
+                            &hud.readout,
+                            &hud.fuel,
+                            &hud.dynamics,
+                        )
+                    }),
+            );
 
         self.smoothed.resize(count, None);
         if self.smoothers.len() != count {
             self.smoothers.clear();
             self.smoothers.reserve(count);
-            for (field, engine, tau) in &specs {
+            for (field, engine, tau) in &self.smoother_specs {
                 self.smoothers.push(Smoother {
                     field: *field,
                     engine: *engine,
@@ -1006,8 +995,9 @@ impl Overlay {
             }
         }
 
-        for (index, (field, engine, tau)) in specs.into_iter().enumerate() {
-            let Some(raw) = raw[index] else {
+        for index in 0..count {
+            let (field, engine, tau) = self.smoother_specs[index];
+            let Some(raw) = self.raw_values[index] else {
                 self.smoothed[index] = None;
                 if let Some(smoother) = self.smoothers.get_mut(index) {
                     smoother.filter.reset();
@@ -1046,6 +1036,18 @@ impl Overlay {
                     .iter()
                     .map(|rule| rule.when.as_deref().map(compile_source))
                     .collect(),
+            })
+            .collect();
+        self.smoother_specs = self
+            .profile
+            .indicators
+            .iter()
+            .map(|indicator| {
+                (
+                    indicator.field,
+                    indicator.engine,
+                    indicator.smoothing_seconds(),
+                )
             })
             .collect();
         self.alert_conditions = self
@@ -1128,13 +1130,12 @@ impl Overlay {
         }
     }
 
-    fn resize_to_canvas(&self, ctx: &egui::Context) {
+    fn resize_to_canvas(&self, ui: &mut Ui<'_>) {
         let size = window_size(&self.profile, self.config.overlay.scale);
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(size));
+        ui.set_size(size);
     }
 
-    fn apply_profile(&mut self, fresh: Profile, ctx: &egui::Context) {
+    fn apply_profile(&mut self, fresh: Profile, ui: &mut Ui<'_>) {
         let canvas_changed = (fresh.canvas.width - self.profile.canvas.width).abs() > f32::EPSILON
             || (fresh.canvas.height - self.profile.canvas.height).abs() > f32::EPSILON;
         self.profile = fresh;
@@ -1152,7 +1153,7 @@ impl Overlay {
         self.selection
             .retain(|index| *index < self.profile.indicators.len());
         if canvas_changed {
-            self.resize_to_canvas(ctx);
+            self.resize_to_canvas(ui);
         }
     }
 
@@ -1179,18 +1180,18 @@ impl Overlay {
         }
     }
 
-    fn draw(&mut self, ctx: &egui::Context) {
+    fn draw(&mut self, ui: &mut Ui<'_>) {
         #[cfg(feature = "text")]
         if let Some(picker) = self.picker.as_mut() {
-            let outcome = picker.show(ctx, ctx.screen_rect());
+            let outcome = picker.show(ui, ui.screen_rect());
             match outcome {
                 crate::pick::Outcome::Continue => {}
-                crate::pick::Outcome::Cancel => self.close_picker(ctx),
+                crate::pick::Outcome::Cancel => self.close_picker(ui),
                 crate::pick::Outcome::Done {
                     index,
                     search,
                     anchor,
-                } => self.finish_picker(ctx, index, search, anchor),
+                } => self.finish_picker(ui, index, search, anchor),
             }
             return;
         }
@@ -1215,118 +1216,111 @@ impl Overlay {
         }
 
         let scale = self.config.overlay.scale;
-        let mut frame =
-            egui::Frame::NONE.corner_radius(egui::CornerRadius::same((10.0 * scale).round() as u8));
+        let rect = ui.screen_rect();
+        let corner = 10.0 * scale;
         if self.config.overlay.backdrop > 0 {
-            frame = frame
-                .fill(egui::Color32::from_rgba_premultiplied(
-                    0,
-                    0,
-                    0,
-                    self.config.overlay.backdrop,
-                ))
-                .stroke(egui::Stroke::new(1.0_f32, BORDER));
+            ui.rect_filled(
+                rect,
+                corner,
+                Color::rgba(0, 0, 0, self.config.overlay.backdrop),
+            );
+            ui.rect_stroke(rect, corner, Stroke::new(1.0_f32, BORDER));
         }
+        let origin = rect.min;
 
-        egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
-            let rect = ui.max_rect();
-            let painter = ui.painter();
-            let origin = rect.min;
-
-            let Some(hud) = &self.latest else {
-                shadowed_text(
-                    painter,
-                    origin + egui::vec2(12.0 * scale, 12.0 * scale),
-                    egui::Align2::LEFT_TOP,
-                    "waiting for telemetry",
-                    egui::FontId::proportional(14.0 * scale),
-                    LABEL,
-                );
-                if let Some(status) = &self.status {
-                    shadowed_text(
-                        painter,
-                        origin + egui::vec2(12.0 * scale, 34.0 * scale),
-                        egui::Align2::LEFT_TOP,
-                        &shorten(status, 42),
-                        egui::FontId::proportional(10.0 * scale),
-                        WARNING,
-                    );
-                }
-                return;
-            };
-
-            if !hud.readout.valid {
-                shadowed_text(
-                    painter,
-                    origin + egui::vec2(12.0 * scale, 12.0 * scale),
-                    egui::Align2::LEFT_TOP,
-                    "not in an aircraft",
-                    egui::FontId::proportional(14.0 * scale),
-                    LABEL,
-                );
-                return;
-            }
-
-            for (index, indicator) in self.profile.indicators.iter().enumerate() {
-                let compiled = self.compiled.get(index);
-                if !indicator_visible(
-                    indicator,
-                    compiled,
-                    self.smoothed.get(index).copied().flatten(),
-                    &hud.readout,
-                    &hud.fuel,
-                    &hud.dynamics,
-                ) {
-                    continue;
-                }
-                let value = self.smoothed.get(index).copied().flatten();
-                let colour = indicator_color_for(
-                    indicator,
-                    compiled,
-                    value,
-                    &hud.readout,
-                    &hud.fuel,
-                    &hud.dynamics,
-                );
-                draw_indicator(painter, origin, indicator, value, colour, scale);
-            }
-
-            #[cfg(feature = "text")]
-            for (index, item) in self.profile.texts.iter().enumerate() {
-                if !item.visible {
-                    continue;
-                }
-                let value = self
-                    .text_values
-                    .get(index)
-                    .map(String::as_str)
-                    .unwrap_or("");
-                if value.is_empty() {
-                    continue;
-                }
-                let text = format!("{}{}{}", item.prefix, value, item.suffix);
-                shadowed_text(
-                    painter,
-                    origin + egui::vec2(item.x, item.y) * scale,
-                    egui::Align2::LEFT_TOP,
-                    &shorten(&text, 32),
-                    egui::FontId::proportional(item.size * scale),
-                    VALUE,
-                );
-            }
-
+        let Some(hud) = &self.latest else {
+            shadowed_text(
+                ui,
+                origin + vec2(12.0 * scale, 12.0 * scale),
+                Align::LEFT_TOP,
+                "waiting for telemetry",
+                Font::proportional(14.0 * scale),
+                LABEL,
+            );
             if let Some(status) = &self.status {
-                let y = origin.y + (self.profile.canvas.height - 13.0) * scale;
                 shadowed_text(
-                    painter,
-                    egui::pos2(origin.x + 12.0 * scale, y),
-                    egui::Align2::LEFT_CENTER,
-                    &shorten(status, 48),
-                    egui::FontId::proportional(10.0 * scale),
+                    ui,
+                    origin + vec2(12.0 * scale, 34.0 * scale),
+                    Align::LEFT_TOP,
+                    &shorten(status, 42),
+                    Font::proportional(10.0 * scale),
                     WARNING,
                 );
             }
-        });
+            return;
+        };
+
+        if !hud.readout.valid {
+            shadowed_text(
+                ui,
+                origin + vec2(12.0 * scale, 12.0 * scale),
+                Align::LEFT_TOP,
+                "not in an aircraft",
+                Font::proportional(14.0 * scale),
+                LABEL,
+            );
+            return;
+        }
+
+        for (index, indicator) in self.profile.indicators.iter().enumerate() {
+            let compiled = self.compiled.get(index);
+            if !indicator_visible(
+                indicator,
+                compiled,
+                self.smoothed.get(index).copied().flatten(),
+                &hud.readout,
+                &hud.fuel,
+                &hud.dynamics,
+            ) {
+                continue;
+            }
+            let value = self.smoothed.get(index).copied().flatten();
+            let colour = indicator_color_for(
+                indicator,
+                compiled,
+                value,
+                &hud.readout,
+                &hud.fuel,
+                &hud.dynamics,
+            );
+            draw_indicator(ui, origin, indicator, value, colour, scale);
+        }
+
+        #[cfg(feature = "text")]
+        for (index, item) in self.profile.texts.iter().enumerate() {
+            if !item.visible {
+                continue;
+            }
+            let value = self
+                .text_values
+                .get(index)
+                .map(String::as_str)
+                .unwrap_or("");
+            if value.is_empty() {
+                continue;
+            }
+            let text = format!("{}{}{}", item.prefix, value, item.suffix);
+            shadowed_text(
+                ui,
+                origin + vec2(item.x, item.y) * scale,
+                Align::LEFT_TOP,
+                &shorten(&text, 32),
+                Font::proportional(item.size * scale),
+                VALUE,
+            );
+        }
+
+        if let Some(status) = &self.status {
+            let y = origin.y + (self.profile.canvas.height - 13.0) * scale;
+            shadowed_text(
+                ui,
+                pos2(origin.x + 12.0 * scale, y),
+                Align::LEFT_CENTER,
+                &shorten(status, 48),
+                Font::proportional(10.0 * scale),
+                WARNING,
+            );
+        }
     }
 
     /// Hide the overlay while War Thunder is minimized and show it again when
@@ -1373,7 +1367,7 @@ impl Overlay {
     }
 
     #[cfg(feature = "text")]
-    fn poll_pick(&mut self, ctx: &egui::Context) {
+    fn poll_pick(&mut self, ui: &mut Ui<'_>) {
         if self.picker.is_some() {
             return;
         }
@@ -1395,23 +1389,22 @@ impl Overlay {
             return;
         };
         let picker =
-            match crate::pick::Picker::start(ctx, request.clone(), item, self.config.language) {
+            match crate::pick::Picker::start(ui, request.clone(), item, self.config.language) {
                 Ok(picker) => picker,
                 Err(error) => {
                     self.status = Some(format!("{}{}", self.pick_prefix(), shorten(&error, 60)));
                     return;
                 }
             };
-        let ppp = ctx.pixels_per_point().max(0.1);
-        let size = egui::vec2(rect.width as f32 / ppp, rect.height as f32 / ppp);
-        let position = egui::pos2(rect.x as f32 / ppp, rect.y as f32 / ppp);
+        let ppp = ui.pixels_per_point().max(0.1);
+        let size = vec2(rect.width as f32 / ppp, rect.height as f32 / ppp);
+        let position = pos2(rect.x as f32 / ppp, rect.y as f32 / ppp);
         self.picker_position = self.position;
-        ctx.send_viewport_cmd(egui::ViewportCommand::MousePassthrough(false));
-        ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(position));
-        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(size));
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-        // The window starts inactive; without focus egui never sees Escape.
-        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        ui.set_click_through(false);
+        ui.set_position(position);
+        ui.set_size(size);
+        // The window starts inactive; without focus Windows never sends Escape.
+        ui.focus();
         let escape = HotKey::new(None, Code::Escape);
         if let Some(hotkeys) = self.hotkeys.as_mut() {
             if hotkeys.add(escape, Action::CancelPick) {
@@ -1420,13 +1413,13 @@ impl Overlay {
         }
         self.picker = Some(picker);
         self.game_visible = true;
-        ctx.request_repaint();
+        ui.request_repaint();
     }
 
     #[cfg(feature = "text")]
     fn finish_picker(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut Ui<'_>,
         index: usize,
         search: [u32; 4],
         anchor: wtaid_glyphs::Anchor,
@@ -1445,18 +1438,29 @@ impl Overlay {
             item.visible = true;
         }
         self.profile.sanitise();
-        self.profile_dirty = true;
-        self.profile_changed_at = Instant::now() - Duration::from_secs(1);
+        // Write it here instead of through the save-on-a-timer path: that one
+        // re-reads the file and keeps only the indicator positions, which would
+        // throw the picked region away. The worker then has to start right away,
+        // otherwise nothing reads the region until the overlay is restarted.
+        match self.profile.save(&self.profile_path) {
+            Ok(()) => {
+                self.profile_mtime = modified(&self.profile_path);
+                self.sync_text_items();
+                self.ensure_text_worker();
+            }
+            Err(error) => eprintln!("wtaid: cannot save the profile: {error}"),
+        }
+        self.profile_dirty = false;
         self.status = Some(format!(
             "{}anchor {} saved",
             self.pick_prefix(),
             anchor.name
         ));
-        self.close_picker(ctx);
+        self.close_picker(ui);
     }
 
     #[cfg(feature = "text")]
-    fn close_picker(&mut self, ctx: &egui::Context) {
+    fn close_picker(&mut self, ui: &mut Ui<'_>) {
         if let Some(key) = self.picker_escape.take() {
             if let Some(hotkeys) = self.hotkeys.as_mut() {
                 hotkeys.remove(key);
@@ -1465,17 +1469,14 @@ impl Overlay {
         let position = self.picker_position.take().or(self.position);
         if let Some(position) = position {
             let size = window_size(&self.profile, self.config.overlay.scale);
-            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(position));
-            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(size));
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+            ui.set_position(position);
+            ui.set_size(size);
         }
-        ctx.send_viewport_cmd(egui::ViewportCommand::MousePassthrough(
-            !self.interactive && self.config.overlay.click_through,
-        ));
+        ui.set_click_through(!self.interactive && self.config.overlay.click_through);
         // Give the game focus back so it resumes after a cancelled pick.
         let _ = wtaid_game::focus();
         self.picker = None;
-        ctx.request_repaint();
+        ui.request_repaint();
     }
 
     #[cfg(feature = "text")]
@@ -1493,13 +1494,13 @@ impl Overlay {
         }
     }
 
-    fn poll_game_window(&mut self, ctx: &egui::Context) {
+    fn poll_game_window(&mut self, ui: &mut Ui<'_>) {
         if !self.config.overlay.hide_when_minimized || self.draggable() {
             // Setting the HUD up takes the focus away from the game; do not
             // hide while the user is working with the overlay.
             if !self.game_visible {
                 self.game_visible = true;
-                ctx.request_repaint();
+                ui.request_repaint();
             }
             return;
         }
@@ -1514,22 +1515,22 @@ impl Overlay {
             return;
         };
         if visible != self.game_visible {
-            // Hiding the OS window would stop eframe from calling update() and
+            // Hiding the OS window would stop the frame loop from running and
             // the check could never bring the HUD back. Stop drawing instead:
             // the window stays transparent and click-through, the loop keeps
             // running, and the next state shows the HUD again.
             self.game_visible = visible;
-            ctx.request_repaint();
+            ui.request_repaint();
         }
     }
 
-    fn tick(&mut self, ctx: &egui::Context) {
+    fn tick(&mut self, ui: &mut Ui<'_>) {
         #[cfg(feature = "text")]
         self.drain_text();
         self.drain();
-        self.drain_hotkeys(ctx);
-        self.check_files(ctx);
-        self.bind_aircraft(ctx);
+        self.drain_hotkeys(ui);
+        self.check_files(ui);
+        self.bind_aircraft(ui);
         self.update_smoothing();
         self.update_alerts();
         #[cfg(feature = "text")]
@@ -1537,41 +1538,39 @@ impl Overlay {
         #[cfg(not(feature = "text"))]
         let picking = false;
         if !picking {
-            self.handle_drag(ctx);
+            self.handle_drag(ui);
         }
         self.move_indicators();
         self.monitors.refresh();
-        self.keep_on_screen(ctx);
+        self.keep_on_screen(ui);
         self.flush_profile();
         self.flush_position();
         self.heartbeat();
     }
 }
 
-impl eframe::App for Overlay {
-    /// eframe clears transparent windows to a dark translucent grey by default,
-    /// which makes the whole window look like a black box. Clear to nothing.
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0, 0.0, 0.0, 0.0]
-    }
-
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll_game_window(ctx);
-        self.tick(ctx);
-
+impl Overlay {
+    /// One frame: poll, apply config changes, then draw.
+    fn frame(&mut self, ui: &mut Ui<'_>) {
+        // The picker cancels on Escape itself; the same key press must not also
+        // quit the overlay, so the state is read before the frame is processed.
         #[cfg(feature = "text")]
         let picking = self.picker.is_some();
         #[cfg(not(feature = "text"))]
         let picking = false;
-        if !picking && ctx.input(|input| input.key_pressed(egui::Key::Escape)) && self.draggable() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+
+        self.poll_game_window(ui);
+        self.tick(ui);
+
+        if !picking && ui.input().escape_pressed && self.draggable() {
+            ui.close();
         }
 
-        // Repaint at the configured HUD rate; 50 Hz keeps movement smooth
+        // Redraw at the configured HUD rate; 50 Hz keeps movement smooth
         // without busy-waiting, lower saves power.
         let refresh_hz = self.config.overlay.refresh_hz.clamp(10.0, 120.0);
-        ctx.request_repaint_after(Duration::from_secs_f64(1.0 / refresh_hz));
-        self.draw(ctx);
+        ui.set_frame_interval(Duration::from_secs_f64(1.0 / refresh_hz));
+        self.draw(ui);
     }
 }
 
@@ -1614,10 +1613,6 @@ fn is_flying(readout: &Readout) -> bool {
     }
 }
 
-fn reported_position(ctx: &egui::Context) -> Option<egui::Pos2> {
-    ctx.input(|input| input.viewport().outer_rect.map(|rect| rect.min))
-}
-
 fn modified(path: &Path) -> Option<SystemTime> {
     fs::metadata(path)
         .and_then(|metadata| metadata.modified())
@@ -1626,11 +1621,11 @@ fn modified(path: &Path) -> Option<SystemTime> {
 
 /// Draw one profile indicator at its canvas position.
 fn draw_indicator(
-    painter: &egui::Painter,
-    origin: egui::Pos2,
+    ui: &mut Ui<'_>,
+    origin: Pos2,
     indicator: &Indicator,
     value: Option<f64>,
-    colour: egui::Color32,
+    colour: Color,
     scale: f32,
 ) {
     let size = indicator.size * scale;
@@ -1639,21 +1634,21 @@ fn draw_indicator(
     let value_right = x + indicator.width * scale;
 
     shadowed_text(
-        painter,
-        egui::pos2(x, centre_y),
-        egui::Align2::LEFT_CENTER,
+        ui,
+        pos2(x, centre_y),
+        Align::LEFT_CENTER,
         &indicator.label(),
-        egui::FontId::proportional(size),
+        Font::proportional(size),
         LABEL,
     );
 
     if !indicator.unit().is_empty() {
         shadowed_text(
-            painter,
-            egui::pos2(value_right + 6.0 * scale, centre_y),
-            egui::Align2::LEFT_CENTER,
+            ui,
+            pos2(value_right + 6.0 * scale, centre_y),
+            Align::LEFT_CENTER,
             indicator.unit(),
-            egui::FontId::proportional(size * 0.85),
+            Font::proportional(size * 0.85),
             LABEL,
         );
     }
@@ -1663,11 +1658,11 @@ fn draw_indicator(
         None => ("—".to_string(), MISSING),
     };
     shadowed_text(
-        painter,
-        egui::pos2(value_right, centre_y),
-        egui::Align2::RIGHT_CENTER,
+        ui,
+        pos2(value_right, centre_y),
+        Align::RIGHT_CENTER,
         &text,
-        egui::FontId::monospace(size),
+        Font::monospace(size),
         colour,
     );
 }
@@ -1725,7 +1720,7 @@ fn indicator_color_for(
     readout: &Readout,
     fuel: &FuelStatus,
     dynamics: &Dynamics,
-) -> egui::Color32 {
+) -> Color {
     if let Some(compiled) = compiled {
         for (rule, parsed) in indicator.rules.iter().zip(&compiled.rules) {
             let matched = match (&rule.when, parsed) {
@@ -1737,20 +1732,20 @@ fn indicator_color_for(
             };
             if matched {
                 return parse_color(&rule.color)
-                    .map(|[red, green, blue]| egui::Color32::from_rgb(red, green, blue))
+                    .map(|[red, green, blue]| Color::rgb(red, green, blue))
                     .unwrap_or(VALUE);
             }
         }
     } else if let Some(colour) = indicator.value_color(value) {
         if let Some([red, green, blue]) = parse_color(colour) {
-            return egui::Color32::from_rgb(red, green, blue);
+            return Color::rgb(red, green, blue);
         }
     }
     indicator
         .color
         .as_deref()
         .and_then(parse_color)
-        .map(|[red, green, blue]| egui::Color32::from_rgb(red, green, blue))
+        .map(|[red, green, blue]| Color::rgb(red, green, blue))
         .unwrap_or(VALUE)
 }
 
@@ -1763,25 +1758,18 @@ fn compile_source(source: &str) -> Result<Expression, String> {
 
 /// Text on a dark outline, so it stays readable over sky and ground without a
 /// background box.
-fn shadowed_text(
-    painter: &egui::Painter,
-    pos: egui::Pos2,
-    align: egui::Align2,
-    text: &str,
-    font: egui::FontId,
-    colour: egui::Color32,
-) {
+fn shadowed_text(ui: &mut Ui<'_>, pos: Pos2, align: Align, text: &str, font: Font, colour: Color) {
     let outline = (font.size * 0.06).clamp(1.0, 3.0);
     for offset in [
-        egui::vec2(-outline, 0.0),
-        egui::vec2(outline, 0.0),
-        egui::vec2(0.0, -outline),
-        egui::vec2(0.0, outline),
-        egui::vec2(outline, outline),
+        vec2(-outline, 0.0),
+        vec2(outline, 0.0),
+        vec2(0.0, -outline),
+        vec2(0.0, outline),
+        vec2(outline, outline),
     ] {
-        painter.text(pos + offset, align, text, font.clone(), SHADOW);
+        ui.text(pos + offset, align, text, font, SHADOW);
     }
-    painter.text(pos, align, text, font, colour);
+    ui.text(pos, align, text, font, colour);
 }
 
 fn shorten(text: &str, limit: usize) -> String {
@@ -1815,23 +1803,20 @@ mod tests {
     #[test]
     fn a_window_inside_the_monitor_is_left_alone() {
         let monitors = monitors(&[(0.0, 0.0, 1920.0, 1080.0)]);
-        let position = egui::pos2(100.0, 100.0);
-        assert_eq!(
-            monitors.clamp(position, egui::vec2(200.0, 100.0), 1.0),
-            position
-        );
+        let position = pos2(100.0, 100.0);
+        assert_eq!(monitors.clamp(position, vec2(200.0, 100.0), 1.0), position);
     }
 
     #[test]
     fn a_window_is_pulled_back_inside_the_monitor() {
         let monitors = monitors(&[(0.0, 0.0, 1920.0, 1080.0)]);
         assert_eq!(
-            monitors.clamp(egui::pos2(1900.0, 100.0), egui::vec2(200.0, 100.0), 1.0),
-            egui::pos2(1720.0, 100.0)
+            monitors.clamp(pos2(1900.0, 100.0), vec2(200.0, 100.0), 1.0),
+            pos2(1720.0, 100.0)
         );
         assert_eq!(
-            monitors.clamp(egui::pos2(-50.0, -50.0), egui::vec2(200.0, 100.0), 1.0),
-            egui::pos2(0.0, 0.0)
+            monitors.clamp(pos2(-50.0, -50.0), vec2(200.0, 100.0), 1.0),
+            pos2(0.0, 0.0)
         );
     }
 
@@ -1839,12 +1824,12 @@ mod tests {
     fn a_second_monitor_keeps_its_global_coordinates() {
         let monitors = monitors(&[(0.0, 0.0, 1920.0, 1080.0), (1920.0, 0.0, 2560.0, 1440.0)]);
         assert_eq!(
-            monitors.clamp(egui::pos2(2000.0, 100.0), egui::vec2(200.0, 100.0), 1.0),
-            egui::pos2(2000.0, 100.0)
+            monitors.clamp(pos2(2000.0, 100.0), vec2(200.0, 100.0), 1.0),
+            pos2(2000.0, 100.0)
         );
         assert_eq!(
-            monitors.clamp(egui::pos2(4400.0, 100.0), egui::vec2(200.0, 100.0), 1.0),
-            egui::pos2(4280.0, 100.0)
+            monitors.clamp(pos2(4400.0, 100.0), vec2(200.0, 100.0), 1.0),
+            pos2(4280.0, 100.0)
         );
     }
 
@@ -1852,8 +1837,8 @@ mod tests {
     fn an_offscreen_window_snaps_to_the_nearest_monitor() {
         let monitors = monitors(&[(0.0, 0.0, 1920.0, 1080.0)]);
         assert_eq!(
-            monitors.clamp(egui::pos2(5000.0, 5000.0), egui::vec2(200.0, 100.0), 1.0),
-            egui::pos2(1720.0, 980.0)
+            monitors.clamp(pos2(5000.0, 5000.0), vec2(200.0, 100.0), 1.0),
+            pos2(1720.0, 980.0)
         );
     }
 
@@ -1861,8 +1846,8 @@ mod tests {
     fn dpi_scale_is_converted_before_clamping() {
         let monitors = monitors(&[(0.0, 0.0, 2560.0, 1440.0)]);
         assert_eq!(
-            monitors.clamp(egui::pos2(1200.0, 700.0), egui::vec2(200.0, 100.0), 2.0),
-            egui::pos2(1080.0, 620.0)
+            monitors.clamp(pos2(1200.0, 700.0), vec2(200.0, 100.0), 2.0),
+            pos2(1080.0, 620.0)
         );
     }
 
@@ -1936,7 +1921,7 @@ mod tests {
                 &fuel,
                 &dynamics
             ),
-            egui::Color32::from_rgb(255, 85, 85)
+            Color::rgb(255, 85, 85)
         );
         readout.load_factor = Some(2.0);
         assert_eq!(

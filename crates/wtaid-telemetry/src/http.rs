@@ -119,8 +119,16 @@ impl HttpSource {
 }
 
 fn build_agent(timeout: Duration) -> ureq::Agent {
+    // Per-phase limits, not `timeout_global`: ureq 3.5/3.6 keeps about 200
+    // bytes per request alive when the global timeout is set, which grew the
+    // overlay by half a megabyte a minute while polling a live game. Each
+    // phase gets the same budget, so a hung local server still cannot block
+    // the poll loop for longer than a few hundred milliseconds.
     let config = ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
+        .timeout_connect(Some(timeout))
+        .timeout_send_request(Some(timeout))
+        .timeout_recv_response(Some(timeout))
+        .timeout_recv_body(Some(timeout))
         .user_agent(concat!("wtaid/", env!("CARGO_PKG_VERSION")))
         .build();
     ureq::Agent::new_with_config(config)

@@ -197,6 +197,7 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `windows` 0.54.0 (MIT OR Apache-2.0) — Copyright (c) Microsoft Corporation. — <https://github.com/microsoft/windows-rs>
 - `windows` 0.61.3 (MIT OR Apache-2.0) — Copyright (c) Microsoft Corporation. — <https://github.com/microsoft/windows-rs>
 - `windows` 0.62.2 (MIT OR Apache-2.0) — Copyright (c) Microsoft Corporation. — <https://github.com/microsoft/windows-rs>
+- `windows-capture` 2.0.1 (MIT) — Copyright (c) NiiightmareXD — <https://github.com/NiiightmareXD/windows-capture>
 - `windows-collections` 0.2.0 (MIT OR Apache-2.0) — Copyright (c) Microsoft Corporation. — <https://github.com/microsoft/windows-rs>
 - `windows-collections` 0.3.2 (MIT OR Apache-2.0) — Copyright (c) Microsoft Corporation. — <https://github.com/microsoft/windows-rs>
 - `windows-core` 0.61.2 (MIT OR Apache-2.0) — Copyright (c) Microsoft Corporation. — <https://github.com/microsoft/windows-rs>

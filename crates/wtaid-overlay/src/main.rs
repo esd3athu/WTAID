@@ -1,4 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// The overlay is a Windows program, and the lite build has no text indicators.
+// Elsewhere the host types only keep the HUD code building and testing, and
+// the bitmap and focus helpers the in-game picker uses have no caller.
+#![cfg_attr(any(not(windows), not(feature = "text")), allow(dead_code))]
 
 //! wtaid overlay entry point.
 //!
@@ -12,10 +16,12 @@
 //! ```
 
 mod app;
+mod host;
 #[cfg(feature = "text")]
 mod pick;
 #[cfg(feature = "text")]
 mod text;
+mod ui;
 
 use std::path::PathBuf;
 
