@@ -122,7 +122,6 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `percent-encoding` 2.3.2 (MIT OR Apache-2.0) — Copyright (c) 2013-2025 The rust-url developers — <https://github.com/servo/rust-url/>
 - `pin-project-lite` 0.2.18 (Apache-2.0 OR MIT) — Copyright (c) the pin-project-lite authors — <https://github.com/taiki-e/pin-project-lite>
 - `png` 0.18.1 (MIT OR Apache-2.0) — Copyright (c) 2015 nwin — <https://github.com/image-rs/image-png>
-- `pollster` 0.4.0 (Apache-2.0/MIT) — Copyright (c) 2020-2021 Joshua Barretto — <https://github.com/zesterer/pollster>
 - `presser` 0.3.1 (MIT OR Apache-2.0) — Copyright (c) 2019 Embark Studios — <https://github.com/EmbarkStudios/presser>
 - `proc-macro2` 1.0.107 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com> — <https://github.com/dtolnay/proc-macro2>
 - `profiling` 1.0.18 (MIT OR Apache-2.0) — Copyright (c) Philip Degarmo <aclysma@gmail.com> — <https://github.com/aclysma/profiling>

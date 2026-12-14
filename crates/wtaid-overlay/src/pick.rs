@@ -11,12 +11,13 @@
 
 use std::path::Path;
 
-use eframe::egui;
 use serde::{Deserialize, Serialize};
 use wtaid_config::Language;
 use wtaid_glyphs::{Anchor, ValueArea};
 use wtaid_hud::TextItem;
 use wtaid_ocr::{Frame, Region};
+
+use crate::ui::{Align, Color, Font, Image, Pos2, Rect, Stroke, Ui, pos2, vec2};
 
 /// A pending pick, written by the settings window.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,7 +50,7 @@ struct Area {
 }
 
 impl Area {
-    fn from_points(a: egui::Pos2, b: egui::Pos2) -> Self {
+    fn from_points(a: Pos2, b: Pos2) -> Self {
         Self {
             x: a.x.min(b.x),
             y: a.y.min(b.y),
@@ -84,13 +85,13 @@ pub struct Picker {
     profile: String,
     anchor_name: String,
     frame: Frame,
-    texture: egui::TextureHandle,
+    image: Image,
     /// Digits rectangle, already confirmed.
     value: Option<Area>,
     /// Label rectangle, being drawn or confirmed.
     label: Option<Area>,
     /// Where the current drag started, in frame pixels.
-    drag_start: Option<egui::Pos2>,
+    drag_start: Option<Pos2>,
     /// Last problem, shown in the instruction bar.
     message: Option<String>,
 }
@@ -98,7 +99,7 @@ pub struct Picker {
 impl Picker {
     /// Capture the game window and prepare the picker.
     pub fn start(
-        ctx: &egui::Context,
+        ui: &mut Ui<'_>,
         request: Request,
         item: &TextItem,
         language: Language,
@@ -108,11 +109,7 @@ impl Picker {
         if frame.width < 16 || frame.height < 16 {
             return Err(t(language, "окно игры слишком маленькое").to_string());
         }
-        let image = egui::ColorImage::from_rgba_unmultiplied(
-            [frame.width as usize, frame.height as usize],
-            &frame.rgba,
-        );
-        let texture = ctx.load_texture("wtaid-pick", image, egui::TextureOptions::LINEAR);
+        let image = ui.create_image(frame.width, frame.height, &frame.rgba);
         Ok(Self {
             language,
             index: request.index,
@@ -123,7 +120,7 @@ impl Picker {
                 request.anchor
             },
             frame,
-            texture,
+            image,
             value: None,
             label: None,
             drag_start: None,
@@ -132,52 +129,31 @@ impl Picker {
     }
 
     /// Draw the frozen frame and handle one drag. `rect` is the overlay's
-    /// window rectangle in egui points.
-    pub fn show(&mut self, ctx: &egui::Context, rect: egui::Rect) -> Outcome {
-        let painter = ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
-            egui::Id::new("wtaid-pick-layer"),
-        ));
-        painter.image(
-            self.texture.id(),
-            rect,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
-        );
-        painter.rect_filled(
-            rect,
-            egui::CornerRadius::ZERO,
-            egui::Color32::from_rgba_premultiplied(0, 0, 0, 60),
-        );
+    /// window rectangle in points.
+    pub fn show(&mut self, ui: &mut Ui<'_>, rect: Rect) -> Outcome {
+        ui.image(&self.image, rect);
+        ui.rect_filled(rect, 0.0, Color::rgba(0, 0, 0, 60));
 
-        let scale = egui::vec2(
+        let scale = vec2(
             self.frame.width as f32 / rect.width().max(1.0),
             self.frame.height as f32 / rect.height().max(1.0),
         );
-        let to_frame = |point: egui::Pos2| {
-            egui::pos2(
+        let to_frame = |point: Pos2| {
+            pos2(
                 (point.x - rect.left()) * scale.x,
                 (point.y - rect.top()) * scale.y,
             )
         };
         let to_screen = |area: Area| {
-            egui::Rect::from_min_size(
-                rect.min + egui::vec2(area.x / scale.x, area.y / scale.y),
-                egui::vec2(area.width / scale.x, area.height / scale.y),
+            Rect::from_min_size(
+                rect.min + vec2(area.x / scale.x, area.y / scale.y),
+                vec2(area.width / scale.x, area.height / scale.y),
             )
         };
 
-        let (down, released, position) = ctx.input(|input| {
-            (
-                input.pointer.primary_down(),
-                input.pointer.primary_released(),
-                input
-                    .pointer
-                    .interact_pos()
-                    .or_else(|| input.pointer.latest_pos())
-                    .map(to_frame),
-            )
-        });
+        let input = ui.input();
+        let (down, released) = (input.primary_down, input.primary_released);
+        let position = input.pointer_pos.map(to_frame);
 
         if let Some(position) = position {
             if down {
@@ -205,10 +181,10 @@ impl Picker {
         }
 
         // Escape cancels; right-click undoes the last step.
-        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+        if input.escape_pressed {
             return Outcome::Cancel;
         }
-        if ctx.input(|input| input.pointer.secondary_clicked()) {
+        if input.secondary_clicked {
             if self.label.is_some() {
                 self.label = None;
             } else if self.value.is_some() {
@@ -219,42 +195,27 @@ impl Picker {
         }
 
         if let Some(area) = self.value {
-            painter.rect_filled(
+            ui.rect_filled(to_screen(area), 2.0, Color::rgba(80, 235, 150, 56));
+            ui.rect_stroke(
                 to_screen(area),
-                egui::CornerRadius::same(2),
-                egui::Color32::from_rgba_premultiplied(30, 200, 120, 40),
-            );
-            painter.rect_stroke(
-                to_screen(area),
-                egui::CornerRadius::same(2),
-                egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(80, 235, 150)),
-                egui::StrokeKind::Outside,
+                2.0,
+                Stroke::new(2.0_f32, Color::rgb(80, 235, 150)),
             );
         }
         if let Some(area) = self.label {
-            painter.rect_filled(
+            ui.rect_filled(to_screen(area), 2.0, Color::rgba(110, 180, 245, 56));
+            ui.rect_stroke(
                 to_screen(area),
-                egui::CornerRadius::same(2),
-                egui::Color32::from_rgba_premultiplied(70, 160, 235, 40),
-            );
-            painter.rect_stroke(
-                to_screen(area),
-                egui::CornerRadius::same(2),
-                egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(110, 180, 245)),
-                egui::StrokeKind::Outside,
+                2.0,
+                Stroke::new(2.0_f32, Color::rgb(110, 180, 245)),
             );
         }
         if let (Some(start), true, Some(current)) = (self.drag_start, down, position) {
             let area = Area::from_points(start, current);
-            painter.rect_stroke(
-                to_screen(area),
-                egui::CornerRadius::same(2),
-                egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
-                egui::StrokeKind::Outside,
-            );
+            ui.rect_stroke(to_screen(area), 2.0, Stroke::new(1.0_f32, Color::WHITE));
         }
 
-        self.instructions(&painter, rect);
+        self.instructions(ui, rect);
 
         let (Some(value), Some(label)) = (self.value, self.label) else {
             return Outcome::Continue;
@@ -273,7 +234,7 @@ impl Picker {
         }
     }
 
-    fn instructions(&self, painter: &egui::Painter, rect: egui::Rect) {
+    fn instructions(&self, ui: &mut Ui<'_>, rect: Rect) {
         let (title, hint) = if self.value.is_none() {
             (
                 t(self.language, "Обведи цифры значения"),
@@ -299,29 +260,22 @@ impl Picker {
             self.anchor_name
         );
         let width = rect.width().min(760.0) - 32.0;
-        let padded = egui::Rect::from_min_size(
-            rect.min + egui::vec2(16.0, 16.0),
-            egui::vec2(width.max(240.0), 92.0),
-        );
-        painter.rect_filled(
-            padded,
-            egui::CornerRadius::same(8),
-            egui::Color32::from_rgba_premultiplied(10, 10, 10, 220),
-        );
-        painter.text(
-            padded.min + egui::vec2(12.0, 10.0),
-            egui::Align2::LEFT_TOP,
-            text,
-            egui::FontId::proportional(15.0),
-            egui::Color32::from_gray(240),
+        let padded = Rect::from_min_size(rect.min + vec2(16.0, 16.0), vec2(width.max(240.0), 92.0));
+        ui.rect_filled(padded, 8.0, Color::rgba(10, 10, 10, 220));
+        ui.text(
+            padded.min + vec2(12.0, 10.0),
+            Align::LEFT_TOP,
+            &text,
+            Font::proportional(15.0),
+            Color::gray(240),
         );
         if let Some(message) = &self.message {
-            painter.text(
-                egui::pos2(padded.left() + 12.0, padded.bottom() + 6.0),
-                egui::Align2::LEFT_TOP,
+            ui.text(
+                pos2(padded.left() + 12.0, padded.bottom() + 6.0),
+                Align::LEFT_TOP,
                 message,
-                egui::FontId::proportional(13.0),
-                egui::Color32::from_rgb(240, 140, 120),
+                Font::proportional(13.0),
+                Color::rgb(240, 140, 120),
             );
         }
     }
