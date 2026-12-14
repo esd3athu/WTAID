@@ -32,9 +32,14 @@ pub const DEFAULT_WINDOW_MS: u64 = 8_000;
 /// Minimum span before a rate is reported. Shorter windows amplify rounding.
 pub const DEFAULT_MIN_SPAN_MS: u64 = 4_000;
 
-/// A fuel increase larger than this between samples is a refuel or a respawn,
-/// not a measurement, and restarts the window.
-const RESET_JUMP_KG: f64 = 0.5;
+/// A fuel increase larger than this between samples is a refuel, a respawn or
+/// an aircraft change, not a measurement, and restarts the window.
+///
+/// Smaller increases are noise: `/state` reports whole kilograms, and a live
+/// reading was seen to step up by a couple of kilograms after a hiccup. Those
+/// samples are clamped to the previous value instead of throwing the window
+/// away, otherwise the endurance indicator blinks out for seconds at a time.
+const RESET_JUMP_KG: f64 = 20.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Sample {
@@ -120,16 +125,22 @@ impl FuelMonitor {
     fn measure(&mut self, t_ms: u64, fuel_kg: Option<f64>) -> Option<f64> {
         // A frame without a fuel reading breaks the history: the next drop
         // would span the gap and understate the flow.
-        let Some(fuel) = fuel_kg.filter(|fuel| fuel.is_finite() && *fuel >= 0.0) else {
+        let Some(mut fuel) = fuel_kg.filter(|fuel| fuel.is_finite() && *fuel >= 0.0) else {
             self.samples.clear();
             return None;
         };
 
-        if let Some(last) = self.samples.back() {
+        if let Some(last) = self.samples.back().copied() {
             if t_ms < last.t_ms || fuel > last.fuel_kg + RESET_JUMP_KG {
                 self.samples.clear();
-            } else if t_ms == last.t_ms {
-                self.samples.pop_back();
+            } else {
+                if fuel > last.fuel_kg {
+                    // Whole-kilogram rounding: no measurable change.
+                    fuel = last.fuel_kg;
+                }
+                if t_ms == last.t_ms {
+                    self.samples.pop_back();
+                }
             }
         }
 
@@ -251,6 +262,27 @@ mod tests {
 
         let status = burn(&mut monitor, 10_100, 1500.0, 5.0, 10);
         assert!((status.flow_kg_min.unwrap() - 300.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn a_small_upward_step_is_rounding_noise() {
+        let mut monitor = FuelMonitor::new();
+        let status = burn(&mut monitor, 0, 1000.0, 5.0, 10);
+        assert!((status.flow_kg_min.unwrap() - 300.0).abs() < 0.1);
+
+        // `/state` reports whole kilograms; after a hiccup a reading can step
+        // up by a couple of kilograms without any refuelling. The window must
+        // survive, and endurance with it.
+        let status = monitor.update(10_050, &readout(Some(952.0), Some(0.0)));
+        let flow = status.flow_kg_min.expect("history survives a small step");
+        assert!((250.0..=350.0).contains(&flow), "flow = {flow}");
+        assert!(status.endurance_min.is_some());
+
+        // And the trend carries on from there.
+        let status = burn(&mut monitor, 10_100, 950.0, 5.0, 6);
+        let flow = status.flow_kg_min.expect("window refilled");
+        assert!((flow - 300.0).abs() < 20.0, "flow = {flow}");
+        assert!(status.endurance_min.is_some());
     }
 
     #[test]

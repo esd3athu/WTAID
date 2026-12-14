@@ -562,16 +562,16 @@ impl Overlay {
             match event {
                 Event::Snapshot(snapshot) => {
                     let readout = snapshot.readout();
-                    // A single frame without `/state` (a 400 ms hiccup on the
-                    // game's server) must not blink the HUD: with
-                    // `hide_in_hangar` and an always-invalid `/indicators` on
-                    // some builds, one missing reply is enough to hide it for a
-                    // moment. Keep the last good frame for a second; a real
-                    // departure lasts longer than that.
+                    // An invalid frame is not always a departure: the game's
+                    // local server stalls for a second or two while loading,
+                    // and a respawn goes through a brief `valid: false`. With
+                    // `hide_in_hangar` each of those used to blink the HUD.
+                    // Keep the last good frame for a few seconds and only
+                    // believe a lasting invalid state.
                     if !readout.valid {
                         let recent = self
                             .last_valid_frame
-                            .is_some_and(|at| at.elapsed() < Duration::from_secs(1));
+                            .is_some_and(|at| at.elapsed() < Duration::from_secs(5));
                         if recent {
                             continue;
                         }
