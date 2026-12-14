@@ -1419,8 +1419,19 @@ impl Overlay {
             item.visible = true;
         }
         self.profile.sanitise();
-        self.profile_dirty = true;
-        self.profile_changed_at = Instant::now() - Duration::from_secs(1);
+        // Write it here instead of through the save-on-a-timer path: that one
+        // re-reads the file and keeps only the indicator positions, which would
+        // throw the picked region away. The worker then has to start right away,
+        // otherwise nothing reads the region until the overlay is restarted.
+        match self.profile.save(&self.profile_path) {
+            Ok(()) => {
+                self.profile_mtime = modified(&self.profile_path);
+                self.sync_text_items();
+                self.ensure_text_worker();
+            }
+            Err(error) => eprintln!("wtaid: cannot save the profile: {error}"),
+        }
+        self.profile_dirty = false;
         self.status = Some(format!(
             "{}anchor {} saved",
             self.pick_prefix(),
