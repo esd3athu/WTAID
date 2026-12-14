@@ -88,7 +88,8 @@ WTAID читает только:
 ## Стек и файлы
 
 - Rust (edition 2024) для обоих процессов;
-- egui/eframe с рендерером wgpu для окна настроек и оверлея;
+- egui/eframe с рендерером glow для окна настроек;
+- Direct2D и DirectComposition поверх swap chain Direct3D 11 для оверлея;
 - локальная телеметрия по HTTP с `http://127.0.0.1:8111`;
 - `ureq` для HTTP, `rodio` для звука, `ocrs`/`rten` для локального OCR;
 - Windows Graphics Capture для кадров окна только для чтения.
