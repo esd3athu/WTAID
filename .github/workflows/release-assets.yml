@@ -1,0 +1,75 @@
+name: release-assets
+
+# Mirror the release archives into the build folders committed in the
+# repository, so downloading them from the branch gives the same files as the
+# release. Runs when a stable release is published or edited, and on demand.
+on:
+  release:
+    types: [published, edited, released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to mirror
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-assets
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download the release archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern 'WTAID-Lite-*.zip' --pattern 'WTAID-Full-*.zip' --clobber
+          ls -la dist
+
+      - name: Replace the build folders
+        run: |
+          set -euo pipefail
+          rm -rf wtaid_lite wtaid_full
+          for archive in dist/*.zip; do unzip -q "$archive" -d .; done
+          test -f wtaid_lite/wtaid-overlay.exe
+          test -f wtaid_full/wtaid-overlay.exe
+
+      - name: Commit and merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f -A wtaid_lite wtaid_full
+          if git diff --cached --quiet; then
+            echo "The build folders already match $TAG"
+            exit 0
+          fi
+          branch="release-assets"
+          git checkout -B "$branch"
+          git commit -m "release: sync build folders with $TAG"
+          git push -f origin "$branch"
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+              --title "Sync build folders with $TAG" \
+              --body "Automated: mirrors the release archives of $TAG into \`wtaid_lite/\` and \`wtaid_full/\`."
+            pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --base main --state open --json number --jq '.[0].number')
+          fi
+          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --merge --delete-branch
