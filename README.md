@@ -87,7 +87,8 @@ The full release includes generic OCR models.
 ## Stack and files
 
 - Rust (edition 2024) for both processes;
-- egui/eframe with the wgpu renderer for the settings window and the overlay;
+- egui/eframe with the glow renderer for the settings window;
+- Direct2D and DirectComposition over a Direct3D 11 swap chain for the overlay;
 - local HTTP telemetry from `http://127.0.0.1:8111`;
 - `ureq` for HTTP, `rodio` for audio, `ocrs`/`rten` for local OCR;
 - Windows Graphics Capture for read-only window frames.
