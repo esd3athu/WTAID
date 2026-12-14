@@ -408,6 +408,8 @@ struct Overlay {
     raw_values: Vec<Option<f64>>,
     /// Smoothing settings, rebuilt only when the profile changes.
     smoother_specs: Vec<(Field, u8, Option<f64>)>,
+    /// When the last frame with valid telemetry arrived.
+    last_valid_frame: Option<Instant>,
     compiled: Vec<CompiledIndicator>,
     alert_conditions: Vec<Result<Expression, String>>,
     alert_engine: AlertEngine,
@@ -522,6 +524,7 @@ impl Overlay {
             smoothers: Vec::new(),
             raw_values: Vec::new(),
             smoother_specs: Vec::new(),
+            last_valid_frame: None,
             compiled: Vec::new(),
             alert_conditions: Vec::new(),
             alert_engine: AlertEngine::new(),
@@ -559,6 +562,22 @@ impl Overlay {
             match event {
                 Event::Snapshot(snapshot) => {
                     let readout = snapshot.readout();
+                    // A single frame without `/state` (a 400 ms hiccup on the
+                    // game's server) must not blink the HUD: with
+                    // `hide_in_hangar` and an always-invalid `/indicators` on
+                    // some builds, one missing reply is enough to hide it for a
+                    // moment. Keep the last good frame for a second; a real
+                    // departure lasts longer than that.
+                    if !readout.valid {
+                        let recent = self
+                            .last_valid_frame
+                            .is_some_and(|at| at.elapsed() < Duration::from_secs(1));
+                        if recent {
+                            continue;
+                        }
+                    } else {
+                        self.last_valid_frame = Some(Instant::now());
+                    }
                     let fuel = self.monitor.update(snapshot.fetched_at_ms, &readout);
                     let mut dynamics = self.dynamics.update(snapshot.fetched_at_ms, &readout);
                     let flying = is_flying(&readout);
