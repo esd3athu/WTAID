@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use wtaid_glyphs::{CounterTracker, Decoded, Tracked, decode_number};
 use wtaid_neural::NeuralOcr;
 
-use crate::glyphs::{Source, crop, load_anchor, load_set};
+use crate::glyphs::{Source, load_anchor, load_set};
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -102,7 +102,7 @@ pub fn run(args: &Args) -> Result<()> {
                     continue;
                 }
                 let rect = anchor.value_rect_at(hit.x, hit.y, hit.scale);
-                match crop(&search, rect) {
+                match search.crop(rect.x, rect.y, rect.width, rect.height) {
                     Some(frame) => frame,
                     None => {
                         println!("[{:>2}] value area outside the region", index + 1);

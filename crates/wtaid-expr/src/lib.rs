@@ -30,7 +30,6 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expression {
     ast: Node,
-    source: String,
 }
 
 impl Expression {
@@ -46,10 +45,7 @@ impl Expression {
         if parser.peek() != &Token::End {
             return Err(parser.error("unexpected trailing input"));
         }
-        Ok(Self {
-            ast,
-            source: source.trim().to_string(),
-        })
+        Ok(Self { ast })
     }
 
     /// Evaluate a numeric expression. Boolean results are not accepted.
@@ -76,12 +72,6 @@ impl Expression {
         let mut set = BTreeSet::new();
         self.ast.collect_variables(&mut set);
         set.into_iter().collect()
-    }
-
-    /// The source text as trimmed when parsed.
-    #[must_use]
-    pub fn source(&self) -> &str {
-        &self.source
     }
 }
 
@@ -136,11 +126,16 @@ fn eval_node(node: &Node, lookup: &dyn Fn(&str) -> Option<f64>) -> Option<Value>
             }
         },
         Node::Call(function, arguments) => {
-            let values: Vec<f64> = arguments
-                .iter()
-                .map(|argument| number(argument, lookup))
-                .collect::<Option<Vec<_>>>()?;
-            evaluate_function(*function, &values)
+            // Functions have at most three arguments (clamp); avoid a heap
+            // allocation on every evaluation.
+            let mut values = [0.0_f64; 3];
+            if arguments.len() > values.len() {
+                return None;
+            }
+            for (slot, argument) in values.iter_mut().zip(arguments) {
+                *slot = number(argument, lookup)?;
+            }
+            evaluate_function(*function, &values[..arguments.len()])
         }
     }
 }

@@ -301,11 +301,23 @@ impl Field {
     /// `water_temperature_c`.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
+        use std::collections::HashMap;
+        use std::sync::OnceLock;
+
         let name = match name {
             "coolant_temperature_c" => "water_temperature_c",
             other => other,
         };
-        Self::ALL.iter().find(|field| field.name() == name).copied()
+        static BY_NAME: OnceLock<HashMap<&'static str, Field>> = OnceLock::new();
+        BY_NAME
+            .get_or_init(|| {
+                Self::ALL
+                    .iter()
+                    .map(|field| (field.name(), *field))
+                    .collect()
+            })
+            .get(name)
+            .copied()
     }
 
     /// Value of a named field, for expression lookup.

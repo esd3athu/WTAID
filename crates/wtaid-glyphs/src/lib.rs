@@ -1677,6 +1677,63 @@ pub struct AnchorHit {
     pub scale: f32,
 }
 
+/// Integral images of an ink map, for O(1) window sums and variances.
+struct Integral {
+    stride: usize,
+    sums: Vec<f64>,
+    squares: Vec<f64>,
+}
+
+impl Integral {
+    fn new(ink: &Ink) -> Self {
+        let w = ink.width as usize;
+        let h = ink.height as usize;
+        let stride = w + 1;
+        let mut sums = vec![0.0_f64; stride * (h + 1)];
+        let mut squares = vec![0.0_f64; stride * (h + 1)];
+        for y in 0..h {
+            let mut row_sum = 0.0_f64;
+            let mut row_sq = 0.0_f64;
+            for x in 0..w {
+                let value = f64::from(ink.values[y * w + x]);
+                row_sum += value;
+                row_sq += value * value;
+                let index = (y + 1) * stride + x + 1;
+                sums[index] = sums[y * stride + x + 1] + row_sum;
+                squares[index] = squares[y * stride + x + 1] + row_sq;
+            }
+        }
+        Self {
+            stride,
+            sums,
+            squares,
+        }
+    }
+
+    fn sum_rect(
+        table: &[f64],
+        stride: usize,
+        x: usize,
+        y: usize,
+        width: usize,
+        height: usize,
+    ) -> f64 {
+        let right = x + width;
+        let bottom = y + height;
+        table[bottom * stride + right] + table[y * stride + x]
+            - table[y * stride + right]
+            - table[bottom * stride + x]
+    }
+
+    fn rect_sum(&self, x: usize, y: usize, width: usize, height: usize) -> f64 {
+        Self::sum_rect(&self.sums, self.stride, x, y, width, height)
+    }
+
+    fn rect_sum_sq(&self, x: usize, y: usize, width: usize, height: usize) -> f64 {
+        Self::sum_rect(&self.squares, self.stride, x, y, width, height)
+    }
+}
+
 impl Anchor {
     /// Cut a label template from a region.
     ///
@@ -1801,8 +1858,9 @@ impl Anchor {
             return best;
         }
         let ink = projection_ink(rgba, width, height, self.direction, self.radius as usize);
+        let integral = Integral::new(&ink);
         for scale in [1.0_f32, 0.92, 1.08, 0.85, 1.15] {
-            let hit = self.search_at(&ink, width, height, scale);
+            let hit = self.search_at(&ink, &integral, scale);
             if hit.score > best.score {
                 best = hit;
             }
@@ -1813,8 +1871,9 @@ impl Anchor {
         best
     }
 
-    fn search_at(&self, ink: &Ink, width: u32, height: u32, scale: f32) -> AnchorHit {
-        let (w, h) = (width as usize, height as usize);
+    fn search_at(&self, ink: &Ink, integral: &Integral, scale: f32) -> AnchorHit {
+        let w = ink.width as usize;
+        let h = ink.height as usize;
         let (patch, tw, th) = self.scaled_patch(scale);
         if tw > w || th > h {
             return AnchorHit {
@@ -1826,12 +1885,16 @@ impl Anchor {
         }
         let mean_template =
             patch.iter().map(|&value| f32::from(value)).sum::<f32>() / patch.len() as f32;
-        let template_norm: f32 = patch
+        let centered: Vec<f32> = patch
             .iter()
-            .map(|&value| (f32::from(value) - mean_template).powi(2))
-            .sum::<f32>()
+            .map(|&value| f32::from(value) - mean_template)
+            .collect();
+        let template_norm: f64 = centered
+            .iter()
+            .map(|&value| f64::from(value) * f64::from(value))
+            .sum::<f64>()
             .sqrt();
-        if template_norm <= f32::EPSILON {
+        if template_norm <= f64::from(f32::EPSILON) {
             return AnchorHit {
                 score: 0.0,
                 x: 0,
@@ -1845,33 +1908,30 @@ impl Anchor {
             y: 0,
             scale,
         };
+        let n = (tw * th) as f64;
         for y in 0..=h - th {
             for x in 0..=w - tw {
-                let mean_window = (0..th)
-                    .flat_map(|row| (0..tw).map(move |column| (row, column)))
-                    .map(|(row, column)| {
-                        f32::from(ink.value((x + column) as u32, (y + row) as u32))
-                    })
-                    .sum::<f32>()
-                    / (tw * th) as f32;
-                let mut numerator = 0.0_f32;
-                let mut window_norm = 0.0_f32;
-                for row in 0..th {
-                    for column in 0..tw {
-                        let window = f32::from(ink.value((x + column) as u32, (y + row) as u32))
-                            - mean_window;
-                        let template = f32::from(patch[row * tw + column]) - mean_template;
-                        numerator += window * template;
-                        window_norm += window * window;
-                    }
-                }
-                if window_norm <= f32::EPSILON {
+                // Sliding-window sums come from the integral images; only the
+                // correlation itself walks the template.
+                let sum = integral.rect_sum(x, y, tw, th);
+                let sum_sq = integral.rect_sum_sq(x, y, tw, th);
+                let variance = sum_sq - sum * sum / n;
+                if variance <= f64::from(f32::EPSILON) {
                     continue;
                 }
-                let score = numerator / (window_norm.sqrt() * template_norm);
-                if score > best.score {
+                let mut numerator = 0.0_f64;
+                for row in 0..th {
+                    let start = (y + row) * w + x;
+                    let ink_row = &ink.values[start..start + tw];
+                    let template_row = &centered[row * tw..(row + 1) * tw];
+                    for (&pixel, &template) in ink_row.iter().zip(template_row) {
+                        numerator += f64::from(pixel) * f64::from(template);
+                    }
+                }
+                let score = numerator / (variance.sqrt() * template_norm);
+                if score > f64::from(best.score) {
                     best = AnchorHit {
-                        score,
+                        score: score.clamp(-1.0, 1.0) as f32,
                         x: x as u32,
                         y: y as u32,
                         scale,

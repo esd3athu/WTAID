@@ -25,7 +25,7 @@ use crate::{Frame, OcrError, Region};
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 struct Flags {
-    latest: Arc<Mutex<Option<Frame>>>,
+    latest: Arc<Mutex<Option<Arc<Frame>>>>,
     closed: Arc<AtomicBool>,
 }
 
@@ -50,9 +50,26 @@ impl GraphicsCaptureApiHandler for Handler {
         let height = frame.height();
         let buffer = frame.buffer()?;
         let mut owned = Vec::new();
-        let rgba = buffer.as_nopadding_buffer(&mut owned).to_vec();
+        let rgba = buffer.as_nopadding_buffer(&mut owned);
         if let Ok(mut latest) = self.flags.latest.lock() {
-            *latest = Some(Frame {
+            // Reuse the previous allocation when nobody is reading it: the
+            // worker asks for a frame a few times a second and a fresh 8 MB
+            // copy per captured frame adds up.
+            if let Some(existing) = latest.as_mut().and_then(Arc::get_mut) {
+                if existing.rgba.len() == rgba.len() {
+                    existing.rgba.copy_from_slice(rgba);
+                    existing.width = width;
+                    existing.height = height;
+                    existing.region = Region {
+                        x: 0,
+                        y: 0,
+                        width,
+                        height,
+                    };
+                    return Ok(());
+                }
+            }
+            *latest = Some(Arc::new(Frame {
                 region: Region {
                     x: 0,
                     y: 0,
@@ -61,8 +78,8 @@ impl GraphicsCaptureApiHandler for Handler {
                 },
                 width,
                 height,
-                rgba,
-            });
+                rgba: rgba.to_vec(),
+            }));
         }
         Ok(())
     }
@@ -75,7 +92,7 @@ impl GraphicsCaptureApiHandler for Handler {
 
 /// One long-lived capture session for a window title.
 pub struct LiveCapture {
-    latest: Arc<Mutex<Option<Frame>>>,
+    latest: Arc<Mutex<Option<Arc<Frame>>>>,
     closed: Arc<AtomicBool>,
     control: Option<CaptureControl<Handler, Error>>,
 }
@@ -130,12 +147,18 @@ impl LiveCapture {
     }
 
     /// Latest complete frame, if a new one has arrived.
+    ///
+    /// The frame is shared rather than copied: callers only crop a small
+    /// region from it.
     #[must_use]
-    pub fn frame(&self) -> Option<Frame> {
+    pub fn frame(&self) -> Option<Arc<Frame>> {
         if self.closed.load(Ordering::Relaxed) {
             return None;
         }
-        self.latest.lock().ok().and_then(|frame| frame.clone())
+        self.latest
+            .lock()
+            .ok()
+            .and_then(|frame| frame.as_ref().map(Arc::clone))
     }
 
     /// True when the captured window has closed.

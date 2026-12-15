@@ -10,7 +10,7 @@ description = "Local neural OCR for HUD numbers, using ocrs models"
 
 [dependencies]
 image = { version = "0.25", default-features = false }
-ocrs = "0.14"
+ocrs = { version = "0.14", default-features = false, features = ["onnx"] }
 rten = "0.28"
 rten-imageproc = "0.28"
 thiserror.workspace = true

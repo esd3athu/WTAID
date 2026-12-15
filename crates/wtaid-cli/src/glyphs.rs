@@ -103,16 +103,9 @@ impl Source {
                     let region = Region::parse(text).with_context(|| {
                         format!("region must be x,y,width,height, got {text:?}")
                     })?;
-                    crop(
-                        &frame,
-                        Rect {
-                            x: region.x,
-                            y: region.y,
-                            width: region.width,
-                            height: region.height,
-                        },
-                    )
-                    .context("the region does not fit the image")
+                    frame
+                        .crop(region.x, region.y, region.width, region.height)
+                        .context("the region does not fit the image")
                 }
                 None => Ok(frame),
             };
@@ -274,7 +267,9 @@ fn anchor_calibrate(args: &AnchorCalibrate) -> Result<()> {
             .with_context(|| format!("capturing {region:?} from {:?}", args.window))?
     };
     let label_frame = if args.image.is_some() {
-        crop(&frame, label).context("the label region does not fit the image")?
+        frame
+            .crop(label.x, label.y, label.width, label.height)
+            .context("the label region does not fit the image")?
     } else {
         frame
     };
@@ -353,33 +348,6 @@ fn parse_region(text: &str, flag: &str) -> Result<Rect> {
     })
 }
 
-pub(crate) fn crop(frame: &Frame, rect: Rect) -> Option<Frame> {
-    if rect.width == 0
-        || rect.height == 0
-        || rect.x + rect.width > frame.width
-        || rect.y + rect.height > frame.height
-    {
-        return None;
-    }
-    let mut rgba = Vec::with_capacity((rect.width * rect.height * 4) as usize);
-    for y in rect.y..rect.y + rect.height {
-        let start = ((y * frame.width + rect.x) * 4) as usize;
-        let end = start + rect.width as usize * 4;
-        rgba.extend_from_slice(&frame.rgba[start..end]);
-    }
-    Some(Frame {
-        region: Region {
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            height: rect.height,
-        },
-        width: rect.width,
-        height: rect.height,
-        rgba,
-    })
-}
-
 fn anchor_path(path: Option<&Path>, name: &str) -> PathBuf {
     path.map_or_else(|| wtaid_config::anchor_path(name), Path::to_path_buf)
 }
@@ -452,7 +420,8 @@ fn read(args: &Read) -> Result<()> {
                 );
             }
             let rect = anchor.value_rect_at(hit.x, hit.y, hit.scale);
-            let frame = crop(&search, rect)
+            let frame = search
+                .crop(rect.x, rect.y, rect.width, rect.height)
                 .with_context(|| format!("value area {rect:?} is outside --region; widen it"))?;
             (frame, Some(hit))
         }
@@ -535,7 +504,7 @@ fn watch(args: &Watch) -> Result<()> {
                     continue;
                 }
                 let rect = anchor.value_rect_at(hit.x, hit.y, hit.scale);
-                let Some(frame) = crop(&search, rect) else {
+                let Some(frame) = search.crop(rect.x, rect.y, rect.width, rect.height) else {
                     println!("[{:>3}] value area outside the region", index + 1);
                     continue;
                 };

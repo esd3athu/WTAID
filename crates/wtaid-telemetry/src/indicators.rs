@@ -95,7 +95,31 @@ impl Indicators {
     pub fn parse(body: &str) -> Result<Self, TelemetryError> {
         let sanitised = sanitise_json_literals(body);
         let value: Value = serde_json::from_str(sanitised.as_ref())?;
-        Self::from_value(&value, body.len())
+        let Value::Object(object) = value else {
+            return Err(TelemetryError::NotAnObject);
+        };
+        let mut fields: BTreeMap<String, Field> = BTreeMap::new();
+        for (raw_key, raw_value) in object {
+            let (name, unit) = normalise_key(&raw_key);
+            if name.is_empty() {
+                continue;
+            }
+            // A later duplicate of the same normalised name never overrides the
+            // first one: key order in the payload is not meaningful, so the
+            // choice has to be stable across polls.
+            if let std::collections::btree_map::Entry::Vacant(entry) = fields.entry(name) {
+                let key = entry.key().clone();
+                entry.insert(Field {
+                    name: key,
+                    unit,
+                    value: raw_value,
+                });
+            }
+        }
+        Ok(Self {
+            fields,
+            bytes: body.len(),
+        })
     }
 
     /// Build an [`Indicators`] view from an already parsed JSON value.
@@ -222,9 +246,9 @@ impl Indicators {
     /// actually in. `/state` `IAS, km/h` is the same quantity scaled to the
     /// standard atmosphere instead, so the two agree only when the air is at ISA
     /// temperature: they matched within 3 km/h at 24 266 ft, but `speed` was 9%
-    /// lower at 580 m in warm weather. This is the instrument feed (what WTRTI
-    /// shows as IAS) and has no compressibility correction, so it is equivalent,
-    /// not calibrated, airspeed.
+    /// lower at 580 m in warm weather. This is the instrument feed and has no
+    /// compressibility correction, so it is equivalent, not calibrated,
+    /// airspeed.
     #[must_use]
     pub fn ias_mps(&self) -> Option<f64> {
         self.number("speed")

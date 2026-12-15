@@ -42,7 +42,7 @@ impl LiveCapture {
 
     /// No frame outside Windows.
     #[must_use]
-    pub fn frame(&self) -> Option<Frame> {
+    pub fn frame(&self) -> Option<std::sync::Arc<Frame>> {
         None
     }
 
@@ -138,6 +138,46 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// Cut a sub-rectangle out of this frame, copying only the pixels inside.
+    /// Returns `None` when the rectangle is empty or outside the frame.
+    #[must_use]
+    pub fn crop(&self, x: u32, y: u32, width: u32, height: u32) -> Option<Self> {
+        let right = x.checked_add(width)?;
+        let bottom = y.checked_add(height)?;
+        let row_bytes = usize::try_from(width).ok()?.checked_mul(4)?;
+        let needed = usize::try_from(width)
+            .ok()?
+            .checked_mul(usize::try_from(height).ok()?)?;
+        if width == 0
+            || height == 0
+            || right > self.width
+            || bottom > self.height
+            || self.rgba.len() < needed.checked_mul(4)?
+        {
+            return None;
+        }
+        let mut rgba = Vec::with_capacity(needed * 4);
+        for row in y..bottom {
+            let start = usize::try_from(row)
+                .ok()?
+                .checked_mul(self.width as usize)?
+                .checked_add(x as usize)?
+                * 4;
+            rgba.extend_from_slice(&self.rgba[start..start + row_bytes]);
+        }
+        Some(Self {
+            region: Region {
+                x,
+                y,
+                width,
+                height,
+            },
+            width,
+            height,
+            rgba,
+        })
+    }
+
     /// Load a PNG as a frame, for offline calibration and tests.
     ///
     /// # Errors
@@ -921,34 +961,16 @@ mod windows_impl {
     /// Find the largest visible window whose title contains `window_title` and
     /// crop `region` out of its pixels as RGBA.
     pub(super) fn capture_frame(window_title: &str, region: Region) -> Result<Frame, OcrError> {
-        let window = find_window(window_title)?;
-        let image = window
-            .capture_image()
-            .map_err(|error| OcrError::Capture(error.to_string()))?;
-        let (full_width, full_height) = image.dimensions();
-        let right = u64::from(region.x) + u64::from(region.width);
-        let bottom = u64::from(region.y) + u64::from(region.height);
-        if right > u64::from(full_width) || bottom > u64::from(full_height) {
-            return Err(OcrError::Region(format!(
-                "{}x{}+{}+{} outside {}x{}",
-                region.width, region.height, region.x, region.y, full_width, full_height
-            )));
-        }
-
-        let raw = image.as_raw();
-        let stride = full_width as usize * 4;
-        let row_bytes = region.width as usize * 4;
-        let mut rgba = Vec::with_capacity(row_bytes * region.height as usize);
-        for row in 0..region.height {
-            let start = (region.y + row) as usize * stride + region.x as usize * 4;
-            rgba.extend_from_slice(&raw[start..start + row_bytes]);
-        }
-        Ok(Frame {
-            region,
-            width: region.width,
-            height: region.height,
-            rgba,
-        })
+        let frame = capture_window(window_title)?;
+        let (full_width, full_height) = (frame.width, frame.height);
+        frame
+            .crop(region.x, region.y, region.width, region.height)
+            .ok_or_else(|| {
+                OcrError::Region(format!(
+                    "{}x{}+{}+{} outside {}x{}",
+                    region.width, region.height, region.x, region.y, full_width, full_height
+                ))
+            })
     }
 
     fn save_variant(path: &Path, variant: &Variant) -> Result<(), OcrError> {
@@ -1246,6 +1268,33 @@ mod tests {
     fn languages_split_on_commas() {
         assert_eq!(parse_languages("ru-RU, en ,, "), vec!["ru-RU", "en"]);
         assert!(parse_languages("").is_empty());
+    }
+
+    #[test]
+    fn crop_copies_only_the_requested_rows_and_columns() {
+        let frame = Frame {
+            region: Region {
+                x: 0,
+                y: 0,
+                width: 4,
+                height: 3,
+            },
+            width: 4,
+            height: 3,
+            rgba: (0..12)
+                .flat_map(|value| [value, value, value, 255])
+                .collect(),
+        };
+        let cropped = frame.crop(1, 1, 2, 2).expect("inside the frame");
+        assert_eq!(cropped.width, 2);
+        assert_eq!(cropped.height, 2);
+        assert_eq!(cropped.region.x, 1);
+        assert_eq!(cropped.region.y, 1);
+        let first_pixels: Vec<u8> = cropped.rgba.iter().step_by(4).copied().collect();
+        assert_eq!(first_pixels, vec![5, 6, 9, 10]);
+        assert!(frame.crop(3, 0, 2, 1).is_none());
+        assert!(frame.crop(0, 0, 0, 1).is_none());
+        assert!(frame.crop(u32::MAX, 0, 1, 1).is_none());
     }
 
     #[test]

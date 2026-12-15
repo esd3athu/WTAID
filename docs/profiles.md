@@ -207,7 +207,7 @@ computed from the current frame.
 
 ### Unit variants
 
-WTRTI also offers mph, knots, lbf, °F and ft/min variants. They are formulas,
+Other units such as mph, knots, lbf, °F and ft/min are written as formulas,
 not separate fields:
 
 ```text

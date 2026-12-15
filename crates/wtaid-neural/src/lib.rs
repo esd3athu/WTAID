@@ -152,13 +152,15 @@ impl NeuralOcr {
             .engine
             .recognize_text(&input, &[rects])
             .map_err(|error| NeuralError::Ocr(error.to_string()))?;
-        let text: String = recognized
-            .into_iter()
-            .flatten()
-            .map(|line| line.to_string())
-            .collect::<Vec<_>>()
-            .join(" ");
-        Ok(text.split_whitespace().collect::<Vec<_>>().join(""))
+        let mut text = String::new();
+        for line in recognized.into_iter().flatten() {
+            for character in line.to_string().chars() {
+                if !character.is_whitespace() {
+                    text.push(character);
+                }
+            }
+        }
+        Ok(text)
     }
 
     fn prepare(
@@ -171,10 +173,10 @@ impl NeuralOcr {
         if width == 0 || height == 0 || rgba.len() < (width * height * 4) as usize {
             return Err(NeuralError::Image("empty image".to_string()));
         }
-        let rgb: Vec<u8> = rgba
-            .chunks_exact(4)
-            .flat_map(|pixel| [pixel[0], pixel[1], pixel[2]])
-            .collect();
+        let mut rgb = Vec::with_capacity((width * height * 3) as usize);
+        for pixel in rgba.chunks_exact(4) {
+            rgb.extend_from_slice(&pixel[..3]);
+        }
         let scale = scale.max(1);
         let (scaled_width, scaled_height) = (width * scale, height * scale);
         let pixels = if scale == 1 {

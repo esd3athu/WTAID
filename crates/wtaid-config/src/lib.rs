@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -247,18 +247,7 @@ impl Config {
     ///
     /// Propagates I/O and JSON errors.
     pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let text = serde_json::to_string_pretty(self)?;
-        let temporary = path.with_extension("json.tmp");
-        fs::write(&temporary, text)?;
-        if fs::rename(&temporary, path).is_err() {
-            // Windows refuses to replace an existing file with rename.
-            let _ = fs::remove_file(path);
-            fs::rename(&temporary, path)?;
-        }
-        Ok(())
+        write_json(path, self, true)
     }
 
     /// Load the latest file, apply a change and save it. This is the safe way
@@ -340,12 +329,7 @@ impl WindowState {
     ///
     /// Propagates I/O and JSON errors.
     pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let text = serde_json::to_string_pretty(self)?;
-        fs::write(path, text)?;
-        Ok(())
+        write_json(path, self, true)
     }
 }
 
@@ -375,17 +359,7 @@ impl UiState {
     ///
     /// Propagates I/O and JSON errors.
     pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let text = serde_json::to_string(self)?;
-        let temporary = path.with_extension("json.tmp");
-        fs::write(&temporary, text)?;
-        if fs::rename(&temporary, path).is_err() {
-            let _ = fs::remove_file(path);
-            fs::rename(&temporary, path)?;
-        }
-        Ok(())
+        write_json(path, self, false)
     }
 
     /// Drop indices that no longer exist, then sort and deduplicate.
@@ -519,6 +493,35 @@ fn copy_tree(source: &Path, target: &Path) {
             let _ = fs::copy(&from, &to);
         }
     }
+}
+
+/// Replace a JSON file atomically enough that a crash leaves either the old or
+/// the new version, never a half-written one. Windows refuses to rename over an
+/// existing file, so the fallback removes it first.
+fn write_json<T: Serialize>(path: &Path, value: &T, pretty: bool) -> Result<(), ConfigError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let text = if pretty {
+        serde_json::to_string_pretty(value)?
+    } else {
+        serde_json::to_string(value)?
+    };
+    let temporary = path.with_extension("json.tmp");
+    fs::write(&temporary, text)?;
+    if fs::rename(&temporary, path).is_err() {
+        let _ = fs::remove_file(path);
+        fs::rename(&temporary, path)?;
+    }
+    Ok(())
+}
+
+/// Last modification time of a watched file, if it can be read.
+#[must_use]
+pub fn modified(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
 }
 
 /// `config.json`.

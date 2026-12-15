@@ -10,7 +10,7 @@
 //! drains the channel, so a slow or stopped game never blocks a frame.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -19,7 +19,8 @@ use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use wtaid_audio::{AlertEngine, LoopAction, SoundPlayer};
 use wtaid_config::{
     Config, HEARTBEAT_INTERVAL, HotkeyConfig, HotkeyModifiers, UiState, WindowState,
-    heartbeat_path, profile_path, sound_path, ui_state_path, window_state_path, write_heartbeat,
+    heartbeat_path, modified, profile_path, sound_path, ui_state_path, window_state_path,
+    write_heartbeat,
 };
 use wtaid_expr::Expression;
 use wtaid_hud::{Field, Indicator, Profile, parse_color};
@@ -145,11 +146,10 @@ impl Monitors {
             .rects
             .iter()
             .copied()
-            .max_by(|a, b| {
-                a.overlap(x, y, width, height)
-                    .total_cmp(&b.overlap(x, y, width, height))
-            })
-            .filter(|monitor| monitor.overlap(x, y, width, height) > 0.0)
+            .map(|monitor| (monitor, monitor.overlap(x, y, width, height)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .filter(|(_, overlap)| *overlap > 0.0)
+            .map(|(monitor, _)| monitor)
             .or_else(|| {
                 self.rects.iter().copied().min_by(|a, b| {
                     a.centre_distance_sq(x + width / 2.0, y + height / 2.0)
@@ -222,6 +222,9 @@ struct HudFrame {
     fuel: FuelStatus,
     dynamics: Dynamics,
     t_ms: u64,
+    /// Source sequence number; lets per-frame work run once per telemetry
+    /// frame instead of once per repaint.
+    seq: u64,
 }
 
 struct Smoother {
@@ -234,6 +237,38 @@ struct CompiledIndicator {
     value: Option<Result<Expression, String>>,
     show_if: Option<Result<Expression, String>>,
     rules: Vec<Option<Result<Expression, String>>>,
+    /// Precomputed label and colours: the profile changes far less often than
+    /// the HUD repaints.
+    label: String,
+    base_color: Color,
+    rule_colors: Vec<Color>,
+}
+
+impl CompiledIndicator {
+    fn new(indicator: &Indicator) -> Self {
+        Self {
+            value: indicator.expression.as_deref().map(compile_source),
+            show_if: indicator.show_if.as_deref().map(compile_source),
+            rules: indicator
+                .rules
+                .iter()
+                .map(|rule| rule.when.as_deref().map(compile_source))
+                .collect(),
+            label: indicator.label(),
+            base_color: parsed_color(indicator.color.as_deref()),
+            rule_colors: indicator
+                .rules
+                .iter()
+                .map(|rule| parsed_color(Some(&rule.color)))
+                .collect(),
+        }
+    }
+}
+
+fn parsed_color(text: Option<&str>) -> Color {
+    text.and_then(parse_color)
+        .map(|[red, green, blue]| Color::rgb(red, green, blue))
+        .unwrap_or(VALUE)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -408,6 +443,13 @@ struct Overlay {
     raw_values: Vec<Option<f64>>,
     /// Smoothing settings, rebuilt only when the profile changes.
     smoother_specs: Vec<(Field, u8, Option<f64>)>,
+    /// Per-indicator draw state, recomputed only on a new telemetry frame.
+    visible_flags: Vec<bool>,
+    display_colours: Vec<Color>,
+    formatted_values: Vec<String>,
+    /// Last telemetry frame processed by smoothing and alerts.
+    smoothed_seq: Option<u64>,
+    alerts_seq: Option<u64>,
     /// When the last frame with valid telemetry arrived.
     last_valid_frame: Option<Instant>,
     compiled: Vec<CompiledIndicator>,
@@ -524,6 +566,11 @@ impl Overlay {
             smoothers: Vec::new(),
             raw_values: Vec::new(),
             smoother_specs: Vec::new(),
+            visible_flags: Vec::new(),
+            display_colours: Vec::new(),
+            formatted_values: Vec::new(),
+            smoothed_seq: None,
+            alerts_seq: None,
             last_valid_frame: None,
             compiled: Vec::new(),
             alert_conditions: Vec::new(),
@@ -605,6 +652,7 @@ impl Overlay {
                         fuel,
                         dynamics,
                         t_ms: snapshot.fetched_at_ms,
+                        seq: snapshot.seq,
                     });
                     self.status = None;
                 }
@@ -682,15 +730,17 @@ impl Overlay {
             return;
         }
 
-        let targets: Vec<usize> = if self.selection.is_empty() {
-            (0..self.profile.indicators.len()).collect()
-        } else {
-            self.selection.clone()
-        };
-        for index in targets {
-            if let Some(indicator) = self.profile.indicators.get_mut(index) {
+        if self.selection.is_empty() {
+            for indicator in &mut self.profile.indicators {
                 indicator.x += delta.x;
                 indicator.y += delta.y;
+            }
+        } else {
+            for &index in &self.selection {
+                if let Some(indicator) = self.profile.indicators.get_mut(index) {
+                    indicator.x += delta.x;
+                    indicator.y += delta.y;
+                }
             }
         }
         self.profile.sanitise();
@@ -953,6 +1003,7 @@ impl Overlay {
         let Some(hud) = &self.latest else {
             self.smoothed.clear();
             self.smoothers.clear();
+            self.smoothed_seq = None;
             return;
         };
         let count = self.profile.indicators.len();
@@ -960,8 +1011,19 @@ impl Overlay {
             self.smoothed.clear();
             self.smoothed.resize(count, None);
             self.smoothers.clear();
+            self.smoothed_seq = None;
             return;
         }
+        // The filter is time-based and the values only change with a new
+        // telemetry frame; repaints at the HUD rate must not re-evaluate every
+        // expression and re-push the same sample.
+        if self.smoothed_seq == Some(hud.seq)
+            && self.smoothed.len() == count
+            && self.smoothers.len() == count
+        {
+            return;
+        }
+        self.smoothed_seq = Some(hud.seq);
 
         let t_ms = hud.t_ms;
         self.raw_values.clear();
@@ -1021,6 +1083,48 @@ impl Overlay {
             }
             self.smoothed[index] = Some(smoother.filter.push(raw, t_ms));
         }
+
+        // Visibility, colour and display text depend only on this frame and
+        // profile, not on how often the HUD repaints.
+        let mut visible = std::mem::take(&mut self.visible_flags);
+        let mut colours = std::mem::take(&mut self.display_colours);
+        let mut formatted = std::mem::take(&mut self.formatted_values);
+        visible.clear();
+        colours.clear();
+        formatted.clear();
+        for (index, indicator) in self.profile.indicators.iter().enumerate() {
+            let value = self.smoothed.get(index).copied().flatten();
+            let compiled = self.compiled.get(index);
+            let shown = indicator_visible(
+                indicator,
+                compiled,
+                value,
+                &hud.readout,
+                &hud.fuel,
+                &hud.dynamics,
+            );
+            visible.push(shown);
+            let colour = match value {
+                None => MISSING,
+                Some(_) if shown => indicator_color_for(
+                    indicator,
+                    compiled,
+                    value,
+                    &hud.readout,
+                    &hud.fuel,
+                    &hud.dynamics,
+                ),
+                Some(_) => VALUE,
+            };
+            colours.push(colour);
+            formatted.push(match value {
+                Some(value) => indicator.format(value),
+                None => "—".to_string(),
+            });
+        }
+        self.visible_flags = visible;
+        self.display_colours = colours;
+        self.formatted_values = formatted;
     }
 
     fn compile_profile(&mut self) {
@@ -1028,15 +1132,7 @@ impl Overlay {
             .profile
             .indicators
             .iter()
-            .map(|indicator| CompiledIndicator {
-                value: indicator.expression.as_deref().map(compile_source),
-                show_if: indicator.show_if.as_deref().map(compile_source),
-                rules: indicator
-                    .rules
-                    .iter()
-                    .map(|rule| rule.when.as_deref().map(compile_source))
-                    .collect(),
-            })
+            .map(CompiledIndicator::new)
             .collect();
         self.smoother_specs = self
             .profile
@@ -1058,19 +1154,27 @@ impl Overlay {
             .collect();
         self.alert_engine.reset();
         self.sound.stop_all_loops();
+        self.smoothed_seq = None;
+        self.alerts_seq = None;
     }
 
     fn update_alerts(&mut self) {
         let Some(hud) = &self.latest else {
             self.alert_engine.reset();
             self.sound.stop_all_loops();
+            self.alerts_seq = None;
             return;
         };
         if !is_flying(&hud.readout) {
             self.alert_engine.reset();
             self.sound.stop_all_loops();
+            self.alerts_seq = None;
             return;
         }
+        if self.alerts_seq == Some(hud.seq) {
+            return;
+        }
+        self.alerts_seq = Some(hud.seq);
 
         for (index, alert) in self.profile.alerts.iter().enumerate() {
             // Threshold alerts compare the indicator on the canvas with a
@@ -1263,27 +1367,21 @@ impl Overlay {
         }
 
         for (index, indicator) in self.profile.indicators.iter().enumerate() {
-            let compiled = self.compiled.get(index);
-            if !indicator_visible(
-                indicator,
-                compiled,
-                self.smoothed.get(index).copied().flatten(),
-                &hud.readout,
-                &hud.fuel,
-                &hud.dynamics,
-            ) {
+            if !self.visible_flags.get(index).copied().unwrap_or(false) {
                 continue;
             }
-            let value = self.smoothed.get(index).copied().flatten();
-            let colour = indicator_color_for(
-                indicator,
-                compiled,
-                value,
-                &hud.readout,
-                &hud.fuel,
-                &hud.dynamics,
-            );
-            draw_indicator(ui, origin, indicator, value, colour, scale);
+            let colour = self.display_colours.get(index).copied().unwrap_or(VALUE);
+            let label = self
+                .compiled
+                .get(index)
+                .map(|compiled| compiled.label.as_str())
+                .unwrap_or("");
+            let text = self
+                .formatted_values
+                .get(index)
+                .map(String::as_str)
+                .unwrap_or("—");
+            draw_indicator(ui, origin, indicator, label, text, colour, scale);
         }
 
         #[cfg(feature = "text")]
@@ -1481,10 +1579,11 @@ impl Overlay {
 
     #[cfg(feature = "text")]
     fn drain_text(&mut self) {
-        let Some(worker) = &self.text_worker else {
-            return;
-        };
-        for (index, value) in worker.drain() {
+        while let Some((index, value)) = self
+            .text_worker
+            .as_ref()
+            .and_then(crate::text::Worker::try_recv)
+        {
             if !self.text_flying {
                 continue;
             }
@@ -1613,18 +1712,13 @@ fn is_flying(readout: &Readout) -> bool {
     }
 }
 
-fn modified(path: &Path) -> Option<SystemTime> {
-    fs::metadata(path)
-        .and_then(|metadata| metadata.modified())
-        .ok()
-}
-
 /// Draw one profile indicator at its canvas position.
 fn draw_indicator(
     ui: &mut Ui<'_>,
     origin: Pos2,
     indicator: &Indicator,
-    value: Option<f64>,
+    label: &str,
+    text: &str,
     colour: Color,
     scale: f32,
 ) {
@@ -1641,7 +1735,7 @@ fn draw_indicator(
         ui,
         pos2(x, baseline),
         Align::LEFT_BASELINE,
-        &indicator.label(),
+        label,
         Font::proportional(size),
         LABEL,
     );
@@ -1657,15 +1751,11 @@ fn draw_indicator(
         );
     }
 
-    let (text, colour) = match value {
-        Some(value) => (indicator.format(value), colour),
-        None => ("—".to_string(), MISSING),
-    };
     shadowed_text(
         ui,
         pos2(value_right, baseline),
         Align::RIGHT_BASELINE,
-        &text,
+        text,
         Font::monospace(size),
         colour,
     );
@@ -1726,7 +1816,7 @@ fn indicator_color_for(
     dynamics: &Dynamics,
 ) -> Color {
     if let Some(compiled) = compiled {
-        for (rule, parsed) in indicator.rules.iter().zip(&compiled.rules) {
+        for (index, (rule, parsed)) in indicator.rules.iter().zip(&compiled.rules).enumerate() {
             let matched = match (&rule.when, parsed) {
                 (Some(_), Some(Ok(expression))) => expression
                     .eval_condition(&|name| Field::value_by_name(name, readout, fuel, dynamics))
@@ -1735,22 +1825,17 @@ fn indicator_color_for(
                 (None, _) => value.is_some_and(|value| rule.condition.matches(value, rule.value)),
             };
             if matched {
-                return parse_color(&rule.color)
-                    .map(|[red, green, blue]| Color::rgb(red, green, blue))
-                    .unwrap_or(VALUE);
+                return compiled.rule_colors.get(index).copied().unwrap_or(VALUE);
             }
         }
-    } else if let Some(colour) = indicator.value_color(value) {
+        return compiled.base_color;
+    }
+    if let Some(colour) = indicator.value_color(value) {
         if let Some([red, green, blue]) = parse_color(colour) {
             return Color::rgb(red, green, blue);
         }
     }
-    indicator
-        .color
-        .as_deref()
-        .and_then(parse_color)
-        .map(|[red, green, blue]| Color::rgb(red, green, blue))
-        .unwrap_or(VALUE)
+    parsed_color(indicator.color.as_deref())
 }
 
 fn compile_source(source: &str) -> Result<Expression, String> {
@@ -1768,28 +1853,26 @@ fn shadowed_text(ui: &mut Ui<'_>, pos: Pos2, align: Align, text: &str, font: Fon
     // look tilted and thicker on some indicators than on others.
     let ppp = ui.pixels_per_point().max(0.05);
     let outline = (font.size * ppp * 0.06).round().clamp(1.0, 3.0) / ppp;
-    for offset in [
-        vec2(-outline, 0.0),
-        vec2(outline, 0.0),
-        vec2(0.0, -outline),
-        vec2(0.0, outline),
-        vec2(-outline, -outline),
-        vec2(outline, -outline),
-        vec2(-outline, outline),
-        vec2(outline, outline),
-    ] {
-        ui.text(pos + offset, align, text, font, SHADOW);
-    }
-    ui.text(pos, align, text, font, colour);
+    ui.shadowed_text(
+        pos,
+        align,
+        text,
+        font,
+        colour,
+        crate::ui::TextOutline {
+            width: outline,
+            colour: SHADOW,
+        },
+    );
 }
 
-fn shorten(text: &str, limit: usize) -> String {
+fn shorten(text: &str, limit: usize) -> std::borrow::Cow<'_, str> {
     if text.chars().count() <= limit {
-        return text.to_string();
+        return std::borrow::Cow::Borrowed(text);
     }
     let mut out: String = text.chars().take(limit).collect();
     out.push('…');
-    out
+    std::borrow::Cow::Owned(out)
 }
 
 #[cfg(test)]
@@ -1863,15 +1946,7 @@ mod tests {
     }
 
     fn compiled(indicator: &Indicator) -> CompiledIndicator {
-        CompiledIndicator {
-            value: indicator.expression.as_deref().map(compile_source),
-            show_if: indicator.show_if.as_deref().map(compile_source),
-            rules: indicator
-                .rules
-                .iter()
-                .map(|rule| rule.when.as_deref().map(compile_source))
-                .collect(),
-        }
+        CompiledIndicator::new(indicator)
     }
 
     #[test]

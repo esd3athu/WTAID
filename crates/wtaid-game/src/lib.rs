@@ -118,6 +118,8 @@ pub fn matches_window(title: &str, process: &str) -> bool {
 
 #[cfg(windows)]
 mod platform {
+    use std::collections::HashMap;
+
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, MAX_PATH, RECT, TRUE, WPARAM};
     use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
     use windows::Win32::System::Threading::{
@@ -143,6 +145,10 @@ mod platform {
     /// Passed to `EnumWindows` through `LPARAM`.
     struct Search {
         candidates: Vec<Candidate>,
+        /// Process image names by PID for this enumeration. Most top-level
+        /// windows belong to a handful of processes; opening each process once
+        /// avoids hundreds of syscalls per poll.
+        processes: HashMap<u32, String>,
     }
 
     pub(super) fn windows() -> Vec<WindowInfo> {
@@ -181,6 +187,7 @@ mod platform {
     pub(super) fn rect() -> Option<GameRect> {
         let mut search = Search {
             candidates: Vec::new(),
+            processes: HashMap::new(),
         };
         let pointer = &mut search as *mut Search;
         // SAFETY: the callback only touches the `Search` behind `pointer`, which
@@ -203,6 +210,7 @@ mod platform {
     pub(super) fn focus() -> bool {
         let mut search = Search {
             candidates: Vec::new(),
+            processes: HashMap::new(),
         };
         let pointer = &mut search as *mut Search;
         // SAFETY: the callback only touches the `Search` behind `pointer`, which
@@ -223,8 +231,22 @@ mod platform {
     }
 
     pub(super) fn state() -> Option<GameState> {
+        // Fast path while playing: the game is normally the foreground window,
+        // so one process lookup replaces a full window enumeration.
+        // SAFETY: plain Win32 queries on the foreground handle.
+        let foreground_hwnd = unsafe { GetForegroundWindow() };
+        if !foreground_hwnd.0.is_null()
+            && !unsafe { IsIconic(foreground_hwnd) }.as_bool()
+            && matches_process(&process_name(foreground_hwnd))
+        {
+            return Some(GameState {
+                minimized: false,
+                foreground: true,
+            });
+        }
         let mut search = Search {
             candidates: Vec::new(),
+            processes: HashMap::new(),
         };
         let pointer = &mut search as *mut Search;
         // SAFETY: the callback only touches the `Search` behind `pointer`, which
@@ -251,7 +273,7 @@ mod platform {
         // Process names only: GetWindowText sends WM_GETTEXT into another
         // process and waits forever if that process hangs, which would freeze
         // the overlay.
-        let process = process_name(hwnd);
+        let process = window_process(hwnd, &mut search.processes);
         if !matches_process(&process) {
             return TRUE;
         }
@@ -326,7 +348,7 @@ mod platform {
         String::from_utf16_lossy(&buffer[..copied.min(buffer.len())])
     }
 
-    fn process_name(hwnd: HWND) -> String {
+    fn window_process(hwnd: HWND, cache: &mut HashMap<u32, String>) -> String {
         let mut pid = 0_u32;
         // SAFETY: a live window handle and a valid output slot.
         unsafe {
@@ -335,6 +357,28 @@ mod platform {
         if pid == 0 {
             return String::new();
         }
+        if let Some(name) = cache.get(&pid) {
+            return name.clone();
+        }
+        let name = process_name_for_pid(pid);
+        cache.insert(pid, name.clone());
+        name
+    }
+
+    fn process_name(hwnd: HWND) -> String {
+        let mut pid = 0_u32;
+        // SAFETY: a live window handle and a valid output slot.
+        unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        }
+        if pid == 0 {
+            String::new()
+        } else {
+            process_name_for_pid(pid)
+        }
+    }
+
+    fn process_name_for_pid(pid: u32) -> String {
         // SAFETY: opening a process for a query needs no special rights.
         let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
         else {
