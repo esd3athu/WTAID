@@ -931,12 +931,28 @@ impl Renderer {
             layout.GetMetrics(&mut metrics)?;
         }
         let x = match align {
-            Align::LeftTop | Align::LeftCenter => position.x,
-            Align::RightCenter => position.x - metrics.width,
+            Align::LeftTop | Align::LeftCenter | Align::LeftBaseline => position.x,
+            Align::RightCenter | Align::RightBaseline => position.x - metrics.width,
         };
         let y = match align {
             Align::LeftTop => position.y,
             Align::LeftCenter | Align::RightCenter => position.y - metrics.height / 2.0,
+            Align::LeftBaseline | Align::RightBaseline => {
+                // The baseline comes from the line metrics: Segoe UI and
+                // Consolas have different line heights, and the baseline is
+                // the only vertical reference they share.
+                let mut line = DWRITE_LINE_METRICS::default();
+                let mut lines = 0u32;
+                unsafe {
+                    layout.GetLineMetrics(Some(std::slice::from_mut(&mut line)), &mut lines)?;
+                }
+                let baseline = if lines > 0 {
+                    line.baseline
+                } else {
+                    metrics.height
+                };
+                position.y - baseline
+            }
         };
         // Snap the text origin to whole pixels: the same glyph at a fractional
         // position is rasterised heavier or lighter, so two indicators on

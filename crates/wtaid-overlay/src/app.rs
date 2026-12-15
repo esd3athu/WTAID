@@ -1630,13 +1630,17 @@ fn draw_indicator(
 ) {
     let size = indicator.size * scale;
     let x = origin.x + indicator.x * scale;
-    let centre_y = origin.y + (indicator.y + indicator.size * 0.7) * scale;
+    // Labels use Segoe UI and values use Consolas: their layout boxes have
+    // different heights, so centring each box separately put the monospace
+    // digits a few pixels above the label. Anchor every part of the row to one
+    // shared baseline instead.
+    let baseline = origin.y + (indicator.y + indicator.size * 0.7 + indicator.size * 0.35) * scale;
     let value_right = x + indicator.width * scale;
 
     shadowed_text(
         ui,
-        pos2(x, centre_y),
-        Align::LEFT_CENTER,
+        pos2(x, baseline),
+        Align::LEFT_BASELINE,
         &indicator.label(),
         Font::proportional(size),
         LABEL,
@@ -1645,8 +1649,8 @@ fn draw_indicator(
     if !indicator.unit().is_empty() {
         shadowed_text(
             ui,
-            pos2(value_right + 6.0 * scale, centre_y),
-            Align::LEFT_CENTER,
+            pos2(value_right + 6.0 * scale, baseline),
+            Align::LEFT_BASELINE,
             indicator.unit(),
             Font::proportional(size * 0.85),
             LABEL,
@@ -1659,8 +1663,8 @@ fn draw_indicator(
     };
     shadowed_text(
         ui,
-        pos2(value_right, centre_y),
-        Align::RIGHT_CENTER,
+        pos2(value_right, baseline),
+        Align::RIGHT_BASELINE,
         &text,
         Font::monospace(size),
         colour,
