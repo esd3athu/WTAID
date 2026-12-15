@@ -616,7 +616,7 @@ impl Settings {
         };
         let Some(tool) = wtaid_tools_path() else {
             self.message =
-                Some(tr("нужен wtaid-tools.exe рядом с wtaid.exe (full-сборка)").to_string());
+                Some(tr("нужен wtaid-tools.exe рядом с WTAID.exe (full-сборка)").to_string());
             return;
         };
         let search = format!(
@@ -1888,12 +1888,8 @@ impl Settings {
                 ui.horizontal(|ui| {
                     if ui.checkbox(&mut formula, tr("формула")).changed() {
                         if formula {
-                            let name = if indicator.field.is_engine() && indicator.engine > 1 {
-                                format!("{}_{}", indicator.field.name(), indicator.engine)
-                            } else {
-                                indicator.field.name().to_string()
-                            };
-                            indicator.expression = Some(name);
+                            indicator.expression =
+                                Some(field_variable(indicator.field, indicator.engine));
                             if indicator.label.is_none() {
                                 indicator.label =
                                     Some(if indicator.field.is_engine() && indicator.engine > 1 {
@@ -2437,7 +2433,7 @@ impl Settings {
         );
         ui.label(
             egui::RichText::new(
-                tr("Общие настройки применяются ко всем выбранным. Позиции удобнее двигать на холсте                  или стрелками оверлея."),
+                tr("Общие настройки применяются ко всем выбранным. Позиции удобнее двигать на холсте или стрелками оверлея."),
             )
             .color(GREY),
         );
@@ -2905,15 +2901,19 @@ fn wtaid_tools_path() -> Option<std::path::PathBuf> {
         .filter(|path| path.is_file())
 }
 
-fn indicator_source(indicator: &Indicator) -> String {
-    if let Some(expression) = &indicator.expression {
-        return expression.clone();
-    }
-    if indicator.field.is_engine() && indicator.engine > 1 {
-        format!("{}_{}", indicator.field.name(), indicator.engine)
+fn field_variable(field: Field, engine: u8) -> String {
+    if field.is_engine() && engine > 1 {
+        format!("{}_{}", field.name(), engine)
     } else {
-        indicator.field.name().to_string()
+        field.name().to_string()
     }
+}
+
+fn indicator_source(indicator: &Indicator) -> String {
+    indicator
+        .expression
+        .clone()
+        .unwrap_or_else(|| field_variable(indicator.field, indicator.engine))
 }
 
 fn sample_value(indicator: &Indicator) -> Option<f64> {
@@ -2932,20 +2932,8 @@ fn sample_condition(source: &str) -> Option<bool> {
 }
 
 fn preview_color(indicator: &Indicator, value: Option<f64>) -> egui::Color32 {
-    for rule in &indicator.rules {
-        let matched = match &rule.when {
-            Some(source) => sample_condition(source).unwrap_or(false),
-            None => value.is_some_and(|value| rule.condition.matches(value, rule.value)),
-        };
-        if matched {
-            return parse_color(&rule.color)
-                .map(|[red, green, blue]| egui::Color32::from_rgb(red, green, blue))
-                .unwrap_or(egui::Color32::from_gray(245));
-        }
-    }
     indicator
-        .color
-        .as_deref()
+        .value_color_with(value, sample_condition)
         .and_then(parse_color)
         .map(|[red, green, blue]| egui::Color32::from_rgb(red, green, blue))
         .unwrap_or(egui::Color32::from_gray(245))

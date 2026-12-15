@@ -151,7 +151,7 @@ fn lookup(russian: &'static str) -> &'static str {
         "Новый профиль" => "New profile",
         "Область поиска" => "Search area",
         "Обновление HUD, Гц" => "HUD refresh, Hz",
-        "Общие настройки применяются ко всем выбранным. Позиции удобнее двигать на холсте                  или стрелками оверлея." => {
+        "Общие настройки применяются ко всем выбранным. Позиции удобнее двигать на холсте или стрелками оверлея." => {
             "Shared settings apply to all selected indicators. Positions are easier to move on the canvas or with the overlay arrows."
         }
         "Оверлей" => "Overlay",
@@ -288,16 +288,13 @@ fn lookup(russian: &'static str) -> &'static str {
             "cannot delete the only profile"
         }
         "ниже" => "below",
-        "нужен wtaid-tools.exe рядом с wtaid.exe (full-сборка)" => {
-            "wtaid-tools.exe is required next to wtaid.exe (full build)"
+        "нужен wtaid-tools.exe рядом с WTAID.exe (full-сборка)" => {
+            "wtaid-tools.exe is required next to WTAID.exe (full build)"
         }
         "оверлей завершился: {status}" => "overlay exited: {status}",
         "оверлей запущен" => "overlay started",
         "оверлей запущен отдельно: закрой его горячей клавишей выхода" => {
             "overlay was started separately: close it with the exit hotkey"
-        }
-        "оверлей не запущен — сначала нажми «Запустить оверлей»" => {
-            "overlay is not running — press «Start overlay» first"
         }
         "оверлей остановлен" => "overlay stopped",
         "оверлей показывает кадр: обведи цифры, затем подпись. Esc — отмена" => {

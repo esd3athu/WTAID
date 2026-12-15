@@ -78,7 +78,7 @@ with the threshold, so no formula is needed. The two modes are exclusive; a thre
 `show_if`. When the condition is false (or missing), the indicator is not
 drawn. On the settings preview it is still shown, because the editor needs it.
 
-## Colour and thresholds
+## Smoothing
 
 `smoothing_ms` applies a time-based exponential moving average to the value that
 is drawn (and therefore to colour rules). It is independent of the frame rate:

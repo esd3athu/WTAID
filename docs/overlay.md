@@ -119,17 +119,11 @@ A field the game did not send renders as `—`; the other lines stay. Before the
 first frame the window says it is waiting. If the connection drops later, the
 last frame stays on screen with a warning line rather than going blank.
 
-## What is not there yet
+## Platform limits
 
-- one active profile, no automatic per-aircraft switching;
-- no hotkey to toggle click-through or change the scale; the config file still
-  carries `overlay.click_through`, `overlay.scale` and `overlay.backdrop`, but
-  they are no longer edited from the settings window;
-- no smoothing, the numbers are raw frames;
-- monitor enumeration on macOS and Linux (the clamp is Windows-only for now).
-
-The next milestone adds multiple profiles with per-aircraft switching and an
-expression language on top of the profile format.
+- The overlay window and monitor clamping are Windows-only for now; the
+  settings window builds and tests elsewhere, but the HUD itself needs Windows.
+- macOS and Linux host support is still planned.
 
 ## MSI Afterburner / RTSS
 

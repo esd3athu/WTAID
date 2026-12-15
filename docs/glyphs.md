@@ -163,8 +163,6 @@ you typed. The reader splits welded digits using the calibrated width.
   that matches nothing well becomes `?`. Calibrating `36`, then `128`, then
   `0457` with `merge` covers all ten digits in three captures.
 
-## Next
+## Possible improvements
 
-- a preview and region picker in the settings window;
-- text indicators in the profile that use a template set instead of OCR;
 - several samples per character, averaged, to survive small lighting changes.

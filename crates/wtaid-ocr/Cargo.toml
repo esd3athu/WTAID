@@ -16,7 +16,6 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 xcap = { version = "0.9", features = ["wgc"] }
 windows-capture = "2.0"
 windows = { version = "0.62", features = [
-    "Foundation",
     "Globalization",
     "Graphics_Imaging",
     "Media_Ocr",

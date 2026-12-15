@@ -81,7 +81,7 @@ See [`profiles.md`](profiles.md) for the file format.
 - **Частота повтора** (`0` is rising edge only) and **зациклить** for a
   continuous sound while the condition stays true;
 - the tab edits the active profile, so alerts travel with profiles;
-- the `sounds` folder is created next to `wtaid.exe` on first launch;
+- the `config/sounds` folder is created next to `WTAID.exe` on first launch;
 - the window reports whether an audio output device is available.
 
 Deleting an indicator converts alerts that referenced it into formulas over
@@ -102,7 +102,7 @@ the same value, so they keep working.
 
 ## Files
 
-All in `config/` next to the executable (`wtaid.exe`), so copying that one
+All in `config/` next to the executable (`WTAID.exe`), so copying that one
 folder keeps them:
 
 | File | Owner | Purpose |
@@ -148,7 +148,7 @@ the item in `profiles/<name>.json`.
 area and scale and shows the digits the model read (or the error). Use it after
 picking to confirm that the digits are readable in the current lighting.
 
-Both buttons need the full build: `wtaid-tools.exe` next to `wtaid.exe` for the
+Both buttons need the full build: `wtaid-tools.exe` next to `WTAID.exe` for the
 reading check, and the `text` overlay for picking. Items are ignored by the lite
 overlay.
 
@@ -158,7 +158,7 @@ overlay.
   `--config <path>`; closing this window stops that child and removes its
   heartbeat.
 - **Остановить** kills the child and removes its heartbeat, so a restart is not
-  blocked by the three-second freshness window.
+  blocked by the five-second freshness window.
 - Edits are written 300 ms after the last change and again on exit.
 - External changes — for example the overlay's hide/show hotkey — are reloaded
   when the user is not dragging a control or typing in a field.
@@ -175,17 +175,15 @@ make the layout change on release; that is why `Ctrl+Alt` is offered.
 
 ## Not there yet
 
-- per-aircraft profiles and automatic profile switching;
-- threshold and colour editing;
 - a tray icon and a "start with Windows" option;
 - a live telemetry preview inside the settings window (the canvas uses sample
   values).
 
 ## Starting without a console
 
-``./build.ps1` builds two folders in the project root:
+`./build.ps1` builds two folders in the project root:
 
-- `wtaid_lite\` — `wtaid.exe` and `wtaid-overlay.exe`. The settings window
+- `wtaid_lite\` — `WTAID.exe` and `wtaid-overlay.exe`. The settings window
   starts the overlay from its own directory, and the build has no console and no
   text recognition, so the folder can be sent as is;
 - `wtaid_full\` — the same, plus `wtaid-tools.exe` with the command line tools

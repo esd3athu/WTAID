@@ -66,13 +66,7 @@ impl RawSnapshot {
     /// Build a snapshot stamped with the current time.
     #[must_use]
     pub fn new(seq: u64, endpoint: impl Into<String>, body: impl Into<String>) -> Self {
-        Self {
-            seq,
-            fetched_at_ms: now_ms(),
-            endpoint: endpoint.into(),
-            body: body.into(),
-            state: None,
-        }
+        Self::at(seq, now_ms(), endpoint, body)
     }
 
     /// Build a snapshot with an explicit timestamp, used by replay.

@@ -47,13 +47,7 @@ impl HttpSource {
     /// builds that do not serve `/state`.
     #[must_use]
     pub fn new(base_url: &str, timeout: Duration) -> Self {
-        let base = base_url.trim_end_matches('/');
-        Self {
-            url: format!("{base}{INDICATORS_PATH}"),
-            state_url: None,
-            agent: build_agent(timeout),
-            seq: 0,
-        }
+        Self::build(base_url, None, timeout)
     }
 
     /// Point the source at both `/indicators` and `/state`.
@@ -62,10 +56,14 @@ impl HttpSource {
     /// and a recording made without it is still usable.
     #[must_use]
     pub fn with_state(base_url: &str, timeout: Duration) -> Self {
+        Self::build(base_url, Some(STATE_PATH), timeout)
+    }
+
+    fn build(base_url: &str, state_path: Option<&str>, timeout: Duration) -> Self {
         let base = base_url.trim_end_matches('/');
         Self {
             url: format!("{base}{INDICATORS_PATH}"),
-            state_url: Some(format!("{base}{STATE_PATH}")),
+            state_url: state_path.map(|path| format!("{base}{path}")),
             agent: build_agent(timeout),
             seq: 0,
         }
