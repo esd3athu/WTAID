@@ -6,7 +6,7 @@
 //! keeps the types the HUD code names and fails cleanly when the overlay is
 //! actually started.
 
-use crate::host::Options;
+use crate::host::{FrameRequest, Options};
 use crate::ui::Ui;
 
 /// Bitmap handle; there is no renderer to own one.
@@ -15,7 +15,7 @@ pub struct Bitmap;
 
 pub fn run<F>(_options: Options, _frame: F) -> anyhow::Result<()>
 where
-    F: FnMut(&mut Ui<'_>),
+    F: FnMut(&mut Ui<'_>) -> FrameRequest,
 {
     anyhow::bail!("the WTAID overlay is Windows-only for now")
 }

@@ -41,7 +41,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Interface, PCWSTR, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
-use crate::host::Options;
+use crate::host::{FrameRequest, Options};
 use crate::ui::{
     Align, Backend, Color, Family, Font, Image, Input, Painter, Pos2, Rect, Stroke, TextOutline,
     Ui, Vec2, pos2, vec2,
@@ -70,7 +70,7 @@ impl std::fmt::Debug for Bitmap {
 /// Propagates window, device and compositor creation errors.
 pub fn run<F>(options: Options, mut frame: F) -> anyhow::Result<()>
 where
-    F: FnMut(&mut Ui<'_>),
+    F: FnMut(&mut Ui<'_>) -> FrameRequest,
 {
     let _period = TimerPeriod::new();
     let mut window = Window::create(&options)?;
@@ -95,9 +95,15 @@ where
             }
             renderer.prepare(window.pixels_per_point());
             let input = window.take_input();
-            {
+            let request = {
                 let mut ui = Ui::new(&mut window, &mut renderer, input);
-                frame(&mut ui);
+                frame(&mut ui)
+            };
+            if request == FrameRequest::Skip && !renderer.started() {
+                // Nothing changed and nothing was drawn: leave the last
+                // presented frame alone and wait for the next tick.
+                deadline = Instant::now() + window.frame_interval();
+                continue;
             }
             let presented = match renderer.finish() {
                 Ok(presented) => presented,
@@ -910,6 +916,10 @@ impl Renderer {
         self.ensure_started();
         self.finish()?;
         Ok(())
+    }
+
+    fn started(&self) -> bool {
+        self.started
     }
 
     fn report(&mut self, error: anyhow::Error) {

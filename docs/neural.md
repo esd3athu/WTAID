@@ -116,6 +116,9 @@ capture is shared by all text items in a pass instead of one capture per item.
 ## Overlay worker and comparison
 
 The overlay runs the neural reader in a background worker and draws its result
-as a text indicator. `wtaid-tools neural --template` compares both readers on
-the same crop, and `--template` plus `--anchor` can be used to choose the better
-reader per region.
+as a text indicator. The worker keeps only the union of the configured search
+rectangles from each captured frame (the HUD sits in the upper-left area), and
+searches the anchor around its previous hit before falling back to the full
+search band when rows shift. `wtaid-tools neural --template` compares both
+readers on the same crop, and `--template` plus `--anchor` can be used to choose
+the better reader per region.

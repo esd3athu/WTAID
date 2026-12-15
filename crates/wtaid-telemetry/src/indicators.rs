@@ -84,22 +84,24 @@ pub struct Indicators {
     bytes: usize,
 }
 
-impl Indicators {
-    /// Parse a raw `/indicators` response body.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TelemetryError::Json`] if the body is not JSON (even after
-    /// sanitising `NaN`/`Infinity`) and [`TelemetryError::NotAnObject`] if the
-    /// top level value is not an object.
-    pub fn parse(body: &str) -> Result<Self, TelemetryError> {
-        let sanitised = sanitise_json_literals(body);
-        let value: Value = serde_json::from_str(sanitised.as_ref())?;
-        let Value::Object(object) = value else {
-            return Err(TelemetryError::NotAnObject);
-        };
+struct IndicatorsVisitor {
+    bytes: usize,
+}
+
+impl<'de> serde::de::Visitor<'de> for IndicatorsVisitor {
+    type Value = Indicators;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a JSON object")
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+    where
+        A: serde::de::MapAccess<'de>,
+    {
         let mut fields: BTreeMap<String, Field> = BTreeMap::new();
-        for (raw_key, raw_value) in object {
+        while let Some(raw_key) = map.next_key::<String>()? {
+            let raw_value: Value = map.next_value()?;
             let (name, unit) = normalise_key(&raw_key);
             if name.is_empty() {
                 continue;
@@ -116,9 +118,35 @@ impl Indicators {
                 });
             }
         }
-        Ok(Self {
+        Ok(Indicators {
             fields,
-            bytes: body.len(),
+            bytes: self.bytes,
+        })
+    }
+}
+
+impl Indicators {
+    /// Parse a raw `/indicators` response body.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TelemetryError::Json`] if the body is not JSON (even after
+    /// sanitising `NaN`/`Infinity`) and [`TelemetryError::NotAnObject`] if the
+    /// top level value is not an object.
+    pub fn parse(body: &str) -> Result<Self, TelemetryError> {
+        use serde::Deserializer as _;
+
+        let sanitised = sanitise_json_literals(body);
+        let mut deserializer = serde_json::Deserializer::from_str(sanitised.as_ref());
+        let visitor = IndicatorsVisitor { bytes: body.len() };
+        deserializer.deserialize_map(visitor).map_err(|error| {
+            // Non-object JSON (an array, string, number...) is a valid document
+            // of the wrong shape; malformed JSON stays a parse error.
+            if error.to_string().starts_with("invalid type:") {
+                TelemetryError::NotAnObject
+            } else {
+                TelemetryError::Json(error)
+            }
         })
     }
 
@@ -383,8 +411,9 @@ fn normalise_key(raw: &str) -> (String, Option<String>) {
 }
 
 fn is_unit(candidate: &str) -> bool {
-    let lowered = candidate.to_lowercase();
-    KNOWN_UNITS.contains(&lowered.as_str())
+    KNOWN_UNITS
+        .iter()
+        .any(|known| candidate.eq_ignore_ascii_case(known))
 }
 
 /// Lowercase a field name and turn whitespace runs into single underscores.

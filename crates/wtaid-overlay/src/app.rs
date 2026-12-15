@@ -28,6 +28,7 @@ use wtaid_telemetry::{
     Dynamics, DynamicsMonitor, Event, FuelMonitor, FuelStatus, Poller, Readout, TimeEma,
 };
 
+use crate::host::FrameRequest;
 use crate::ui::{Align, Color, Font, Pos2, Stroke, Ui, Vec2, pos2, vec2};
 
 const BORDER: Color = Color::rgba(255, 255, 255, 35);
@@ -450,6 +451,8 @@ struct Overlay {
     /// Last telemetry frame processed by smoothing and alerts.
     smoothed_seq: Option<u64>,
     alerts_seq: Option<u64>,
+    /// Whether the next frame has visible changes to draw.
+    redraw: bool,
     /// When the last frame with valid telemetry arrived.
     last_valid_frame: Option<Instant>,
     compiled: Vec<CompiledIndicator>,
@@ -571,6 +574,7 @@ impl Overlay {
             formatted_values: Vec::new(),
             smoothed_seq: None,
             alerts_seq: None,
+            redraw: true,
             last_valid_frame: None,
             compiled: Vec::new(),
             alert_conditions: Vec::new(),
@@ -655,12 +659,15 @@ impl Overlay {
                         seq: snapshot.seq,
                     });
                     self.status = None;
+                    self.redraw = true;
                 }
                 Event::Error { message, retry_in } => {
                     self.status = Some(format!("{message} (retry {:.0}s)", retry_in.as_secs_f32()));
+                    self.redraw = true;
                 }
                 Event::Exhausted => {
                     self.status = Some("replay finished".to_string());
+                    self.redraw = true;
                 }
             }
         }
@@ -700,6 +707,7 @@ impl Overlay {
                 self.config.overlay.visible = !self.config.overlay.visible;
             }
         }
+        self.redraw = true;
     }
 
     fn reset_position(&mut self, ui: &mut Ui<'_>) {
@@ -746,6 +754,7 @@ impl Overlay {
         self.profile.sanitise();
         self.profile_dirty = true;
         self.profile_changed_at = Instant::now();
+        self.redraw = true;
     }
 
     fn flush_profile(&mut self) {
@@ -889,6 +898,7 @@ impl Overlay {
         let binding_changed = fresh.aircraft != self.config.aircraft;
 
         self.config = fresh;
+        self.redraw = true;
         if binding_changed {
             // Re-apply the mapping to the aircraft we are already in.
             self.active_aircraft = None;
@@ -1002,6 +1012,7 @@ impl Overlay {
             return;
         }
         self.smoothed_seq = Some(hud.seq);
+        self.redraw = true;
 
         let t_ms = hud.t_ms;
         self.raw_values.clear();
@@ -1212,9 +1223,10 @@ impl Overlay {
         }
     }
 
-    fn resize_to_canvas(&self, ui: &mut Ui<'_>) {
+    fn resize_to_canvas(&mut self, ui: &mut Ui<'_>) {
         let size = window_size(&self.profile, self.config.overlay.scale);
         ui.set_size(size);
+        self.redraw = true;
     }
 
     /// Install a profile from disk and bring every cached piece of overlay
@@ -1226,6 +1238,7 @@ impl Overlay {
         self.profile_path = path;
         self.profile_mtime = modified(&self.profile_path);
         self.profile_dirty = false;
+        self.redraw = true;
         #[cfg(feature = "text")]
         {
             self.text_values
@@ -1452,6 +1465,7 @@ impl Overlay {
         let Some(request) = crate::pick::Request::take(&wtaid_config::pick_path()) else {
             return;
         };
+        self.redraw = true;
         if request.profile != self.config.overlay.profile {
             return;
         }
@@ -1554,6 +1568,7 @@ impl Overlay {
         // Give the game focus back so it resumes after a cancelled pick.
         let _ = wtaid_game::focus();
         self.picker = None;
+        self.redraw = true;
         ui.request_repaint();
     }
 
@@ -1568,7 +1583,10 @@ impl Overlay {
                 continue;
             }
             if let Some(slot) = self.text_values.get_mut(index) {
-                *slot = value;
+                if *slot != value {
+                    *slot = value;
+                    self.redraw = true;
+                }
             }
         }
     }
@@ -1583,6 +1601,7 @@ impl Overlay {
             // hide while the user is working with the overlay.
             if !self.game_visible {
                 self.game_visible = true;
+                self.redraw = true;
                 ui.request_repaint();
             }
             return;
@@ -1603,6 +1622,7 @@ impl Overlay {
             // the window stays transparent and click-through, the loop keeps
             // running, and the next state shows the HUD again.
             self.game_visible = visible;
+            self.redraw = true;
             ui.request_repaint();
         }
     }
@@ -1640,8 +1660,9 @@ impl Overlay {
 }
 
 impl Overlay {
-    /// One frame: poll, apply config changes, then draw.
-    fn frame(&mut self, ui: &mut Ui<'_>) {
+    /// One frame: poll, apply config changes, then draw only if something
+    /// visible changed (or the user is interacting directly).
+    fn frame(&mut self, ui: &mut Ui<'_>) -> FrameRequest {
         // The picker cancels on Escape itself; the same key press must not also
         // quit the overlay, so the state is read before the frame is processed.
         let picking = self.picking();
@@ -1657,7 +1678,12 @@ impl Overlay {
         // without busy-waiting, lower saves power.
         let refresh_hz = self.config.overlay.refresh_hz.clamp(10.0, 120.0);
         ui.set_frame_interval(Duration::from_secs_f64(1.0 / refresh_hz));
+        if !self.redraw && !picking && !self.draggable() {
+            return FrameRequest::Skip;
+        }
         self.draw(ui);
+        self.redraw = false;
+        FrameRequest::Draw
     }
 }
 

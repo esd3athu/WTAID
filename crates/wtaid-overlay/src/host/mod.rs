@@ -29,14 +29,23 @@ pub struct Options {
     pub click_through: bool,
 }
 
+/// What a frame wants the host to do after the callback returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameRequest {
+    /// Nothing changed: keep the previously presented frame and skip drawing.
+    Skip,
+    /// Draw and present this frame (a hidden HUD presents an empty frame once).
+    Draw,
+}
+
 /// Open the overlay window and call `frame` until it closes.
 ///
 /// # Errors
 ///
 /// Propagates window, device and compositor creation errors.
-pub fn run<F>(options: Options, frame: F) -> anyhow::Result<()>
+pub fn run<F>(options: Options, mut frame: F) -> anyhow::Result<()>
 where
-    F: FnMut(&mut Ui<'_>),
+    F: FnMut(&mut Ui<'_>) -> FrameRequest,
 {
-    platform::run(options, frame)
+    platform::run(options, |ui| frame(ui))
 }

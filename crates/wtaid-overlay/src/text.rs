@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use wtaid_glyphs::{Anchor, CounterTracker, Decoded, Tracked};
+use wtaid_glyphs::{Anchor, AnchorHit, CounterTracker, Decoded, Tracked};
 use wtaid_hud::TextItem;
 use wtaid_neural::NeuralOcr;
 
@@ -19,6 +19,10 @@ use wtaid_neural::NeuralOcr;
 const MIN_LABEL_SCORE: f32 = 0.45;
 /// Delay between passes.
 const INTERVAL: Duration = Duration::from_millis(400);
+/// Search radius around the previous anchor hit before falling back to the
+/// whole search band. Row shifts (a hidden Mach line, for example) stay well
+/// inside this margin.
+const HINT_RADIUS: u32 = 32;
 
 pub struct Worker {
     values: std::sync::mpsc::Receiver<(usize, String)>,
@@ -71,6 +75,33 @@ impl Worker {
     }
 }
 
+/// Bounding box of all visible search areas in window coordinates. The game
+/// HUD lives in the upper-left corner, so this is much smaller than the whole
+/// window; the individual search bands still absorb row shifts (for example a
+/// Mach line that appears or hides).
+fn capture_region(snapshot: &[TextItem]) -> Option<wtaid_ocr::Region> {
+    let mut min_x = u32::MAX;
+    let mut min_y = u32::MAX;
+    let mut max_x = 0_u32;
+    let mut max_y = 0_u32;
+    for item in snapshot.iter().filter(|item| item.visible) {
+        let x = item.search[0];
+        let y = item.search[1];
+        let right = x.saturating_add(item.search[2]);
+        let bottom = y.saturating_add(item.search[3]);
+        min_x = min_x.min(x);
+        min_y = min_y.min(y);
+        max_x = max_x.max(right);
+        max_y = max_y.max(bottom);
+    }
+    (min_x < max_x && min_y < max_y).then(|| wtaid_ocr::Region {
+        x: min_x,
+        y: min_y,
+        width: max_x - min_x,
+        height: max_y - min_y,
+    })
+}
+
 fn run(
     items: Arc<Mutex<Vec<TextItem>>>,
     sender: Sender<(usize, String)>,
@@ -79,8 +110,10 @@ fn run(
     stop: Arc<AtomicBool>,
 ) {
     let mut live: Option<wtaid_ocr::LiveCapture> = None;
+    let mut live_region: Option<wtaid_ocr::Region> = None;
     let mut trackers: Vec<CounterTracker> = Vec::new();
     let mut anchors: Vec<Option<Anchor>> = Vec::new();
+    let mut last_hits: Vec<Option<AnchorHit>> = Vec::new();
     let mut last: Vec<TextItem> = Vec::new();
     let mut was_active = false;
     loop {
@@ -93,6 +126,7 @@ fn run(
         if snapshot != last {
             trackers = (0..snapshot.len()).map(|_| CounterTracker::new()).collect();
             anchors = vec![None; snapshot.len()];
+            last_hits = vec![None; snapshot.len()];
             last = snapshot.clone();
         }
         if !active.load(Ordering::Relaxed) {
@@ -108,21 +142,29 @@ fn run(
             // Keep no WGC session alive while parked in the hangar: the capture
             // would keep copying frames nobody reads.
             live = None;
+            live_region = None;
             std::thread::sleep(INTERVAL);
             continue;
         }
         was_active = true;
-        if !snapshot.iter().any(|item| item.visible) {
+        let Some(region) = capture_region(&snapshot) else {
             live = None;
+            live_region = None;
             std::thread::sleep(INTERVAL);
             continue;
-        }
+        };
         // One persistent capture session per sortie, one frame per pass.
-        // Opening a new WGC/D3D11 session for every pass slowly grows the
-        // process. The session is started on the first active pass and dropped
-        // when the aircraft is left.
+        // Only the union of the visible search rectangles (upper-left HUD area)
+        // is copied out of each captured frame; the session is started on the
+        // first active pass and dropped when the aircraft is left.
         if live.as_ref().is_none_or(wtaid_ocr::LiveCapture::is_closed) {
-            live = wtaid_ocr::LiveCapture::start(wtaid_game::GAME_WINDOW_TITLE).ok();
+            live = wtaid_ocr::LiveCapture::start_region(wtaid_game::GAME_WINDOW_TITLE, region).ok();
+            live_region = Some(region);
+        } else if live_region != Some(region) {
+            if let Some(active) = &live {
+                active.set_region(region);
+            }
+            live_region = Some(region);
         }
         let Some(window) = live.as_ref().and_then(wtaid_ocr::LiveCapture::frame) else {
             std::thread::sleep(INTERVAL);
@@ -138,19 +180,39 @@ fn run(
             let Some(anchor) = &anchors[index] else {
                 continue;
             };
-            let search = wtaid_glyphs::Rect {
-                x: item.search[0],
-                y: item.search[1],
-                width: item.search[2],
-                height: item.search[3],
-            };
-            let Some(frame) = window.crop(search.x, search.y, search.width, search.height) else {
+            let (Some(local_x), Some(local_y)) = (
+                item.search[0].checked_sub(window.region.x),
+                item.search[1].checked_sub(window.region.y),
+            ) else {
                 continue;
             };
-            let hit = anchor.search(&frame.rgba, frame.width, frame.height);
+            let Some(frame) = window.crop(local_x, local_y, item.search[2], item.search[3]) else {
+                continue;
+            };
+            let hint = last_hits.get(index).copied().flatten();
+            let hit = match hint {
+                Some(previous) => {
+                    let near = anchor.search_near(
+                        &frame.rgba,
+                        frame.width,
+                        frame.height,
+                        previous.x,
+                        previous.y,
+                        HINT_RADIUS,
+                    );
+                    if near.score >= MIN_LABEL_SCORE {
+                        near
+                    } else {
+                        anchor.search(&frame.rgba, frame.width, frame.height)
+                    }
+                }
+                None => anchor.search(&frame.rgba, frame.width, frame.height),
+            };
             if hit.score < MIN_LABEL_SCORE {
+                last_hits[index] = None;
                 continue;
             }
+            last_hits[index] = Some(hit);
             let rect = anchor.value_rect_at(hit.x, hit.y, hit.scale);
             let Some(crop) = frame.crop(rect.x, rect.y, rect.width, rect.height) else {
                 continue;
@@ -175,5 +237,33 @@ fn run(
             }
         }
         std::thread::sleep(INTERVAL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_region_is_the_union_of_visible_search_areas() {
+        let mut first = TextItem {
+            search: [50, 180, 220, 100],
+            ..TextItem::default()
+        };
+        let mut second = TextItem {
+            search: [60, 200, 230, 110],
+            ..TextItem::default()
+        };
+        let hidden = TextItem {
+            search: [900, 700, 100, 100],
+            visible: false,
+            ..TextItem::default()
+        };
+        let region = capture_region(&[first.clone(), second.clone(), hidden]).expect("region");
+        assert_eq!((region.x, region.y), (50, 180));
+        assert_eq!((region.width, region.height), (240, 130));
+        first.visible = false;
+        second.visible = false;
+        assert!(capture_region(&[first, second]).is_none());
     }
 }
