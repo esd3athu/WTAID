@@ -184,12 +184,19 @@ pub enum Align {
     LeftTop,
     LeftCenter,
     RightCenter,
+    /// The text baseline sits at the given y. Labels and values in different
+    /// fonts share one baseline, so their rows line up even though the fonts
+    /// have different line heights.
+    LeftBaseline,
+    RightBaseline,
 }
 
 impl Align {
     pub const LEFT_TOP: Self = Self::LeftTop;
     pub const LEFT_CENTER: Self = Self::LeftCenter;
     pub const RIGHT_CENTER: Self = Self::RightCenter;
+    pub const LEFT_BASELINE: Self = Self::LeftBaseline;
+    pub const RIGHT_BASELINE: Self = Self::RightBaseline;
 }
 
 /// The two typefaces the HUD uses: labels in the system UI font and numbers in
