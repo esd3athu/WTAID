@@ -133,7 +133,7 @@ pub struct OverlayConfig {
     pub click_through: bool,
     /// Hide the HUD while the player is not in an aircraft.
     pub hide_in_hangar: bool,
-    /// Hide the HUD while War Thunder is minimized.
+    /// Hide the HUD while War Thunder is minimized or in the background.
     pub hide_when_minimized: bool,
     /// HUD repaint rate in Hz, clamped to `10..=120`.
     pub refresh_hz: f64,

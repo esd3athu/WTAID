@@ -163,11 +163,6 @@ impl Monitors {
     }
 }
 
-/// Start the overlay. Returns when the window closes.
-///
-/// # Errors
-///
-/// Propagates window creation errors.
 /// How the overlay was started.
 #[derive(Debug, Clone, Copy)]
 pub struct Launch {
@@ -177,6 +172,11 @@ pub struct Launch {
     pub watch_game: bool,
 }
 
+/// Start the overlay. Returns when the window closes.
+///
+/// # Errors
+///
+/// Propagates window creation errors.
 pub fn run(
     config: Config,
     config_path: PathBuf,
@@ -895,25 +895,9 @@ impl Overlay {
         }
 
         if profile_changed {
-            self.profile_path = profile_path(&self.config.overlay.profile);
-            self.profile = Profile::load_or_default(&self.profile_path);
-            self.profile_mtime = modified(&self.profile_path);
-            self.profile_dirty = false;
-            self.compile_profile();
-            #[cfg(feature = "text")]
-            {
-                self.text_values
-                    .resize(self.profile.texts.len(), String::new());
-                if let Ok(mut items) = self.text_items.lock() {
-                    *items = self.profile.texts.clone();
-                }
-                self.ensure_text_worker();
-            }
-            self.selection
-                .retain(|index| *index < self.profile.indicators.len());
-            self.smoothed.clear();
-            self.smoothers.clear();
-            self.resize_to_canvas(ui);
+            let path = profile_path(&self.config.overlay.profile);
+            let fresh = Profile::load_or_default(&path);
+            self.replace_profile(fresh, path, ui);
         } else if scale_changed {
             self.resize_to_canvas(ui);
         }
@@ -976,13 +960,7 @@ impl Overlay {
             }
         };
 
-        self.profile = profile;
-        self.profile_path = path;
-        self.profile_mtime = modified(&self.profile_path);
-        self.compile_profile();
-        self.selection
-            .retain(|index| *index < self.profile.indicators.len());
-        self.resize_to_canvas(ui);
+        self.replace_profile(profile, path, ui);
         self.config.overlay.profile = target.clone();
         match Config::update(&self.config_path, |config| {
             config.overlay.profile = target.clone();
@@ -1239,10 +1217,14 @@ impl Overlay {
         ui.set_size(size);
     }
 
-    fn apply_profile(&mut self, fresh: Profile, ui: &mut Ui<'_>) {
+    /// Install a profile from disk and bring every cached piece of overlay
+    /// state in sync with it.
+    fn replace_profile(&mut self, fresh: Profile, path: PathBuf, ui: &mut Ui<'_>) {
         let canvas_changed = (fresh.canvas.width - self.profile.canvas.width).abs() > f32::EPSILON
             || (fresh.canvas.height - self.profile.canvas.height).abs() > f32::EPSILON;
         self.profile = fresh;
+        self.profile_path = path;
+        self.profile_mtime = modified(&self.profile_path);
         self.profile_dirty = false;
         #[cfg(feature = "text")]
         {
@@ -1256,9 +1238,16 @@ impl Overlay {
         self.compile_profile();
         self.selection
             .retain(|index| *index < self.profile.indicators.len());
+        self.smoothed.clear();
+        self.smoothers.clear();
         if canvas_changed {
             self.resize_to_canvas(ui);
         }
+    }
+
+    fn apply_profile(&mut self, fresh: Profile, ui: &mut Ui<'_>) {
+        let path = self.profile_path.clone();
+        self.replace_profile(fresh, path, ui);
     }
 
     fn save_window_state(&mut self) {
@@ -1300,11 +1289,6 @@ impl Overlay {
             return;
         }
         if !self.config.overlay.visible {
-            return;
-        }
-        #[cfg(feature = "text")]
-        if self.picker.is_some() {
-            // The picker owns the screen while it is open.
             return;
         }
         if self.config.overlay.hide_when_minimized && !self.game_visible {
@@ -1421,10 +1405,6 @@ impl Overlay {
         }
     }
 
-    /// Hide the overlay while War Thunder is minimized and show it again when
-    /// the game comes back. The worker thread posts the state; this only reads
-    /// the last value, so a hung process on the other side can never freeze the
-    /// HUD.
     /// Start the OCR worker only when the profile actually has a visible text
     /// indicator. The recognition model costs tens of megabytes, so people who
     /// only use normal HUD fields should not pay for it.
@@ -1593,6 +1573,10 @@ impl Overlay {
         }
     }
 
+    /// Hide the overlay while War Thunder is minimized or in the background and
+    /// show it again when the game comes back. The worker thread posts the
+    /// state; this only reads the last value, so a hung process on the other
+    /// side can never freeze the HUD.
     fn poll_game_window(&mut self, ui: &mut Ui<'_>) {
         if !self.config.overlay.hide_when_minimized || self.draggable() {
             // Setting the HUD up takes the focus away from the game; do not
@@ -1623,6 +1607,17 @@ impl Overlay {
         }
     }
 
+    fn picking(&self) -> bool {
+        #[cfg(feature = "text")]
+        {
+            self.picker.is_some()
+        }
+        #[cfg(not(feature = "text"))]
+        {
+            false
+        }
+    }
+
     fn tick(&mut self, ui: &mut Ui<'_>) {
         #[cfg(feature = "text")]
         self.drain_text();
@@ -1632,11 +1627,7 @@ impl Overlay {
         self.bind_aircraft(ui);
         self.update_smoothing();
         self.update_alerts();
-        #[cfg(feature = "text")]
-        let picking = self.picker.is_some();
-        #[cfg(not(feature = "text"))]
-        let picking = false;
-        if !picking {
+        if !self.picking() {
             self.handle_drag(ui);
         }
         self.move_indicators();
@@ -1653,10 +1644,7 @@ impl Overlay {
     fn frame(&mut self, ui: &mut Ui<'_>) {
         // The picker cancels on Escape itself; the same key press must not also
         // quit the overlay, so the state is read before the frame is processed.
-        #[cfg(feature = "text")]
-        let picking = self.picker.is_some();
-        #[cfg(not(feature = "text"))]
-        let picking = false;
+        let picking = self.picking();
 
         self.poll_game_window(ui);
         self.tick(ui);

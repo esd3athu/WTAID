@@ -41,7 +41,6 @@ cc = "1"
 display-info = "0.5"
 windows-numerics = "0.3"
 windows = { version = "0.62", features = [
-    "Foundation",
     "Win32_Foundation",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",
@@ -51,6 +50,7 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
     "Win32_Media",
     "Win32_System_LibraryLoader",
     "Win32_UI_HiDpi",

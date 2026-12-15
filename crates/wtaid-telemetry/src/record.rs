@@ -40,7 +40,7 @@ pub struct HeaderRecord {
     pub schema: u32,
     /// Always `header`.
     pub kind: String,
-    /// Producing build, for example `wtaid/0.1.0`.
+    /// Producing build, for example `wtaid/1.2.2`.
     pub app: String,
     /// Source kind, see [`SourceKind::as_str`].
     pub source: String,

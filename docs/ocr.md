@@ -84,10 +84,9 @@ For counters and other numbers, OCR is the wrong tool: see
 [`glyphs.md`](glyphs.md). Calibrate the glyphs once and read them by template
 matching instead.
 
-## Next
+## Current state
 
-1. Profile OCR regions and text items, rendered by the overlay like indicators.
-2. A preview panel in the settings window: capture, crop image, OCR result.
-3. A region picker (drag on a screenshot) and user-tunable preprocessing:
-   choose the winning variant and engine per region once a probe shows what
-   works.
+Text indicators, the preview panel and the in-game region picker are
+implemented; the neural OCR reader in [`neural.md`](neural.md) is the default
+reader for HUD numbers, while the Windows OCR engine remains available through
+`wtaid-tools ocr`.

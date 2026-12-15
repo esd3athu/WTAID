@@ -82,23 +82,20 @@ impl SoundPlayer {
     pub fn new() -> Self {
         #[cfg(windows)]
         {
-            match rodio::OutputStreamBuilder::open_default_stream() {
+            let stream = match rodio::OutputStreamBuilder::open_default_stream() {
                 Ok(mut stream) => {
                     stream.log_on_drop(false);
-                    Self {
-                        stream: Some(stream),
-                        loops: RefCell::new(HashMap::new()),
-                        reported: RefCell::new(HashSet::new()),
-                    }
+                    Some(stream)
                 }
                 Err(error) => {
                     eprintln!("wtaid: no audio output device: {error}");
-                    Self {
-                        stream: None,
-                        loops: RefCell::new(HashMap::new()),
-                        reported: RefCell::new(HashSet::new()),
-                    }
+                    None
                 }
+            };
+            Self {
+                stream,
+                loops: RefCell::new(HashMap::new()),
+                reported: RefCell::new(HashSet::new()),
             }
         }
         #[cfg(not(windows))]
@@ -166,6 +163,29 @@ impl SoundPlayer {
         }
     }
 
+    /// Open a WAV/OGG file, logging a missing or undecodable file once.
+    #[cfg(windows)]
+    fn open_decoder(&self, path: &Path) -> Option<rodio::Decoder<BufReader<File>>> {
+        let file = match File::open(path) {
+            Ok(file) => file,
+            Err(error) => {
+                if self.reported.borrow_mut().insert(path.to_path_buf()) {
+                    eprintln!("wtaid: cannot open sound {}: {error}", path.display());
+                }
+                return None;
+            }
+        };
+        match rodio::Decoder::new(BufReader::new(file)) {
+            Ok(decoder) => Some(decoder),
+            Err(error) => {
+                if self.reported.borrow_mut().insert(path.to_path_buf()) {
+                    eprintln!("wtaid: cannot decode sound {}: {error}", path.display());
+                }
+                None
+            }
+        }
+    }
+
     /// Loop a WAV or OGG file until [`SoundPlayer::stop_loop`].
     pub fn play_file_loop(&self, index: usize, path: &Path, volume: f32) {
         #[cfg(windows)]
@@ -173,23 +193,8 @@ impl SoundPlayer {
             let Some(stream) = &self.stream else {
                 return;
             };
-            let file = match File::open(path) {
-                Ok(file) => file,
-                Err(error) => {
-                    if self.reported.borrow_mut().insert(path.to_path_buf()) {
-                        eprintln!("wtaid: cannot open sound {}: {error}", path.display());
-                    }
-                    return;
-                }
-            };
-            let decoder = match rodio::Decoder::new(BufReader::new(file)) {
-                Ok(decoder) => decoder,
-                Err(error) => {
-                    if self.reported.borrow_mut().insert(path.to_path_buf()) {
-                        eprintln!("wtaid: cannot decode sound {}: {error}", path.display());
-                    }
-                    return;
-                }
+            let Some(decoder) = self.open_decoder(path) else {
+                return;
             };
             self.stop_loop(index);
             let sink = rodio::Sink::connect_new(stream.mixer());
@@ -234,22 +239,8 @@ impl SoundPlayer {
             let Some(stream) = &self.stream else {
                 return;
             };
-            let file = match File::open(path) {
-                Ok(file) => file,
-                Err(error) => {
-                    if self.reported.borrow_mut().insert(path.to_path_buf()) {
-                        eprintln!("wtaid: cannot open sound {}: {error}", path.display());
-                    }
-                    return;
-                }
-            };
-            match rodio::Decoder::new(BufReader::new(file)) {
-                Ok(decoder) => stream.mixer().add(decoder.amplify(alert_gain(volume))),
-                Err(error) => {
-                    if self.reported.borrow_mut().insert(path.to_path_buf()) {
-                        eprintln!("wtaid: cannot decode sound {}: {error}", path.display());
-                    }
-                }
+            if let Some(decoder) = self.open_decoder(path) {
+                stream.mixer().add(decoder.amplify(alert_gain(volume)));
             }
         }
         #[cfg(not(windows))]

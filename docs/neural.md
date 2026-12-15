@@ -113,9 +113,9 @@ capture is shared by all text items in a pass instead of one capture per item.
   from [`glyphs.md`](glyphs.md) finds the row, and the model reads only the
   number.
 
-## Next
+## Overlay worker and comparison
 
-- a background worker in the overlay, like the glyph reader, with the result as
-  a text indicator;
-- a comparison command that runs both readers on the same crop, so the better
-  one can be chosen per region.
+The overlay runs the neural reader in a background worker and draws its result
+as a text indicator. `wtaid-tools neural --template` compares both readers on
+the same crop, and `--template` plus `--anchor` can be used to choose the better
+reader per region.

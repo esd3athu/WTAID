@@ -407,7 +407,7 @@ Header, written once:
 {
   "schema": 2,
   "kind": "header",
-  "app": "wtaid/0.1.0",
+  "app": "wtaid/1.2.2",
   "source": "http",
   "endpoint": "http://127.0.0.1:8111/indicators",
   "state_endpoint": "http://127.0.0.1:8111/state",

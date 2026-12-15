@@ -267,7 +267,7 @@ mod platform {
     }
 
     unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        // SAFETY: `lparam` points at the `Search` created in `is_minimized`,
+        // SAFETY: `lparam` points at the `Search` created by the caller,
         // which outlives the enumeration.
         let search = unsafe { &mut *(lparam.0 as *mut Search) };
         // Process names only: GetWindowText sends WM_GETTEXT into another

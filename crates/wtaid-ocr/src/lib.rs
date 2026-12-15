@@ -116,12 +116,20 @@ impl Preview {
     /// Returns [`OcrError::Preview`] when the pixels do not match the size or
     /// the file cannot be written.
     pub fn save_png(&self, path: &Path) -> Result<(), OcrError> {
-        let image = image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
-            .ok_or_else(|| OcrError::Preview("invalid RGBA buffer".to_string()))?;
-        image
-            .save(path)
-            .map_err(|error| OcrError::Preview(error.to_string()))
+        save_rgba_png(path, self.width, self.height, &self.rgba)
     }
+}
+
+fn save_rgba_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), OcrError> {
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .unwrap_or(usize::MAX);
+    if rgba.len() < expected {
+        return Err(OcrError::Preview("invalid RGBA buffer".to_string()));
+    }
+    image::save_buffer(path, rgba, width, height, image::ColorType::Rgba8)
+        .map_err(|error| OcrError::Preview(error.to_string()))
 }
 
 /// A captured region, without any recognition.
@@ -207,11 +215,7 @@ impl Frame {
     /// Returns [`OcrError::Preview`] when the pixels do not match the size or
     /// the file cannot be written.
     pub fn save_png(&self, path: &Path) -> Result<(), OcrError> {
-        let image = image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
-            .ok_or_else(|| OcrError::Preview("invalid RGBA buffer".to_string()))?;
-        image
-            .save(path)
-            .map_err(|error| OcrError::Preview(error.to_string()))
+        save_rgba_png(path, self.width, self.height, &self.rgba)
     }
 }
 
@@ -716,7 +720,6 @@ fn otsu(gray: &[u8]) -> u8 {
         histogram[value as usize] += 1;
         sum += f64::from(value);
     }
-    let total = gray.len() as f64;
     let mut sum_background = 0.0_f64;
     let mut weight_background = 0_u32;
     let mut best_variance = 0.0_f64;
@@ -741,7 +744,6 @@ fn otsu(gray: &[u8]) -> u8 {
             threshold = value as u8;
         }
     }
-    let _ = total;
     threshold
 }
 
