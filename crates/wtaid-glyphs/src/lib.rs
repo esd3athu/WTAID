@@ -1848,6 +1848,32 @@ impl Anchor {
     /// it: the HUD scale changes with the aircraft and the view.
     #[must_use]
     pub fn search(&self, rgba: &[u8], width: u32, height: u32) -> AnchorHit {
+        self.search_bounded(rgba, width, height, None)
+    }
+
+    /// Search around a previous hit first. Returns a match with score 0 when
+    /// nothing in that neighbourhood resembles the label; callers can then
+    /// fall back to [`Self::search`] for the full band.
+    #[must_use]
+    pub fn search_near(
+        &self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        hint_x: u32,
+        hint_y: u32,
+        radius: u32,
+    ) -> AnchorHit {
+        self.search_bounded(rgba, width, height, Some((hint_x, hint_y, radius)))
+    }
+
+    fn search_bounded(
+        &self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        bounds: Option<(u32, u32, u32)>,
+    ) -> AnchorHit {
         let mut best = AnchorHit {
             score: 0.0,
             x: 0,
@@ -1860,7 +1886,7 @@ impl Anchor {
         let ink = projection_ink(rgba, width, height, self.direction, self.radius as usize);
         let integral = Integral::new(&ink);
         for scale in [1.0_f32, 0.92, 1.08, 0.85, 1.15] {
-            let hit = self.search_at(&ink, &integral, scale);
+            let hit = self.search_at(&ink, &integral, scale, bounds);
             if hit.score > best.score {
                 best = hit;
             }
@@ -1871,7 +1897,13 @@ impl Anchor {
         best
     }
 
-    fn search_at(&self, ink: &Ink, integral: &Integral, scale: f32) -> AnchorHit {
+    fn search_at(
+        &self,
+        ink: &Ink,
+        integral: &Integral,
+        scale: f32,
+        bounds: Option<(u32, u32, u32)>,
+    ) -> AnchorHit {
         let w = ink.width as usize;
         let h = ink.height as usize;
         let (patch, tw, th) = self.scaled_patch(scale);
@@ -1902,6 +1934,26 @@ impl Anchor {
                 scale,
             };
         }
+        let (min_x, max_x, min_y, max_y) = match bounds {
+            None => (0, w - tw, 0, h - th),
+            Some((hint_x, hint_y, radius)) => {
+                let max_x = (w - tw) as u32;
+                let max_y = (h - th) as u32;
+                let min_x = hint_x.saturating_sub(radius).min(max_x) as usize;
+                let max_x = hint_x.saturating_add(radius).min(max_x) as usize;
+                let min_y = hint_y.saturating_sub(radius).min(max_y) as usize;
+                let max_y = hint_y.saturating_add(radius).min(max_y) as usize;
+                (min_x, max_x, min_y, max_y)
+            }
+        };
+        if min_x > max_x || min_y > max_y {
+            return AnchorHit {
+                score: 0.0,
+                x: 0,
+                y: 0,
+                scale,
+            };
+        }
         let mut best = AnchorHit {
             score: 0.0,
             x: 0,
@@ -1909,8 +1961,8 @@ impl Anchor {
             scale,
         };
         let n = (tw * th) as f64;
-        for y in 0..=h - th {
-            for x in 0..=w - tw {
+        for y in min_y..=max_y {
+            for x in min_x..=max_x {
                 // Sliding-window sums come from the integral images; only the
                 // correlation itself walks the template.
                 let sum = integral.rect_sum(x, y, tw, th);
@@ -2420,6 +2472,9 @@ mod tests {
         let rect = anchor.value_rect(x, y);
         assert_eq!((rect.x, rect.y), (100, 20));
         assert_eq!((rect.width, rect.height), (20, 20));
+        let near = anchor.search_near(&frame, frame_width, frame_height, 28, 18, 8);
+        assert_eq!((near.x, near.y), (x, y));
+        assert!(near.score >= ANCHOR_MIN_SCORE);
     }
 
     #[test]

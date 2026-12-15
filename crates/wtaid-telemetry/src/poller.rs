@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread::{self, JoinHandle, Thread};
 use std::time::{Duration, Instant};
 
@@ -93,7 +93,10 @@ impl Poller {
     where
         S: TelemetrySource + 'static,
     {
-        let (sender, receiver) = mpsc::channel();
+        // Bounded: if the consumer stalls (for example while a window is
+        // being dragged), the poller waits instead of growing an unbounded
+        // queue of stale telemetry bodies in memory.
+        let (sender, receiver) = mpsc::sync_channel(16);
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
 
@@ -148,7 +151,7 @@ impl Drop for Poller {
 fn run<S: TelemetrySource>(
     source: &mut S,
     config: PollConfig,
-    sender: &Sender<Event>,
+    sender: &SyncSender<Event>,
     stop: &AtomicBool,
 ) -> PollStats {
     let started = Instant::now();

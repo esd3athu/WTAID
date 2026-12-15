@@ -24,6 +24,8 @@ use std::io::BufReader;
 use std::path::Path;
 #[cfg(windows)]
 use std::path::PathBuf;
+#[cfg(windows)]
+use std::time::SystemTime;
 
 #[cfg(windows)]
 use rodio::Source;
@@ -47,6 +49,15 @@ fn alert_gain(volume: f32) -> f32 {
     (volume * ALERT_GAIN).clamp(0.0, 1.0)
 }
 
+#[cfg(windows)]
+#[derive(Clone)]
+struct DecodedSound {
+    modified: Option<SystemTime>,
+    channels: u16,
+    sample_rate: u32,
+    samples: Vec<f32>,
+}
+
 /// Plays short sounds through the system mixer.
 pub struct SoundPlayer {
     #[cfg(windows)]
@@ -58,6 +69,10 @@ pub struct SoundPlayer {
     /// Missing or undecodable files are logged once, not on every repeat.
     #[cfg(windows)]
     reported: RefCell<HashSet<PathBuf>>,
+    /// Decoded sound files, so repeated alerts do not reopen and decode the
+    /// file on every repeat.
+    #[cfg(windows)]
+    sounds: RefCell<HashMap<PathBuf, DecodedSound>>,
 }
 
 impl std::fmt::Debug for SoundPlayer {
@@ -96,6 +111,7 @@ impl SoundPlayer {
                 stream,
                 loops: RefCell::new(HashMap::new()),
                 reported: RefCell::new(HashSet::new()),
+                sounds: RefCell::new(HashMap::new()),
             }
         }
         #[cfg(not(windows))]
@@ -186,6 +202,40 @@ impl SoundPlayer {
         }
     }
 
+    /// Decode a WAV/OGG file once and cache the samples until its mtime changes.
+    #[cfg(windows)]
+    fn decoded(&self, path: &Path) -> Option<DecodedSound> {
+        let modified = std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok();
+        if let Some(cached) = self.sounds.borrow().get(path) {
+            if cached.modified == modified {
+                return Some(cached.clone());
+            }
+        }
+        let mut decoder = self.open_decoder(path)?;
+        let channels = decoder.channels();
+        let sample_rate = decoder.sample_rate();
+        let samples: Vec<f32> = decoder.by_ref().collect();
+        if samples.is_empty() {
+            return None;
+        }
+        let sound = DecodedSound {
+            modified,
+            channels,
+            sample_rate,
+            samples,
+        };
+        {
+            let mut cache = self.sounds.borrow_mut();
+            if cache.len() >= 16 {
+                cache.clear();
+            }
+            cache.insert(path.to_path_buf(), sound.clone());
+        }
+        Some(sound)
+    }
+
     /// Loop a WAV or OGG file until [`SoundPlayer::stop_loop`].
     pub fn play_file_loop(&self, index: usize, path: &Path, volume: f32) {
         #[cfg(windows)]
@@ -193,12 +243,14 @@ impl SoundPlayer {
             let Some(stream) = &self.stream else {
                 return;
             };
-            let Some(decoder) = self.open_decoder(path) else {
+            let Some(sound) = self.decoded(path) else {
                 return;
             };
             self.stop_loop(index);
             let sink = rodio::Sink::connect_new(stream.mixer());
-            sink.append(decoder.repeat_infinite().amplify(alert_gain(volume)));
+            let source =
+                rodio::buffer::SamplesBuffer::new(sound.channels, sound.sample_rate, sound.samples);
+            sink.append(source.repeat_infinite().amplify(alert_gain(volume)));
             self.loops.borrow_mut().insert(index, sink);
         }
         #[cfg(not(windows))]
@@ -239,8 +291,13 @@ impl SoundPlayer {
             let Some(stream) = &self.stream else {
                 return;
             };
-            if let Some(decoder) = self.open_decoder(path) {
-                stream.mixer().add(decoder.amplify(alert_gain(volume)));
+            if let Some(sound) = self.decoded(path) {
+                let source = rodio::buffer::SamplesBuffer::new(
+                    sound.channels,
+                    sound.sample_rate,
+                    sound.samples,
+                );
+                stream.mixer().add(source.amplify(alert_gain(volume)));
             }
         }
         #[cfg(not(windows))]

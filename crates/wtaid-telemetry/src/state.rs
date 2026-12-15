@@ -221,7 +221,16 @@ impl FlightState {
     /// One engine by 1-based index.
     #[must_use]
     pub fn engine(&self, index: usize) -> Option<Engine> {
-        let number = |field: &str| self.inner.number(&format!("{field}_{index}"));
+        // One reusable key buffer instead of twelve format! allocations per
+        // engine per telemetry frame.
+        use std::fmt::Write as _;
+
+        let mut key = String::with_capacity(32);
+        let mut number = |field: &str| {
+            key.clear();
+            let _ = write!(key, "{field}_{index}");
+            self.inner.number(&key)
+        };
         let engine = Engine {
             index,
             throttle_percent: number("throttle"),

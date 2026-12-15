@@ -35,10 +35,30 @@ impl LiveCapture {
     ///
     /// Always returns [`OcrError::Capture`].
     pub fn start(_title: &str) -> Result<Self, OcrError> {
+        Self::start_region(
+            _title,
+            Region {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            },
+        )
+    }
+
+    /// Unavailable outside Windows.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`OcrError::Capture`].
+    pub fn start_region(_title: &str, _region: Region) -> Result<Self, OcrError> {
         Err(OcrError::Capture(
             "persistent capture is Windows-only".to_string(),
         ))
     }
+
+    /// No-op outside Windows.
+    pub fn set_region(&self, _region: Region) {}
 
     /// No frame outside Windows.
     #[must_use]
@@ -175,8 +195,8 @@ impl Frame {
         }
         Some(Self {
             region: Region {
-                x,
-                y,
+                x: self.region.x.saturating_add(x),
+                y: self.region.y.saturating_add(y),
                 width,
                 height,
             },
