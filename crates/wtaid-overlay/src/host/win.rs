@@ -662,6 +662,8 @@ struct Renderer {
     brushes: HashMap<[u8; 4], Brush>,
     width: u32,
     height: u32,
+    /// Device pixels per point for the frame being drawn.
+    ppp: f32,
     warned: bool,
 }
 
@@ -753,6 +755,7 @@ impl Renderer {
                 brushes: HashMap::new(),
                 width,
                 height,
+                ppp: 1.0,
                 warned: false,
             };
             renderer.prepare_target()?;
@@ -809,6 +812,7 @@ impl Renderer {
 
     /// Clear to transparent and set the point-to-pixel scale.
     fn begin(&mut self, ppp: f32) {
+        self.ppp = ppp.max(0.05);
         unsafe {
             self.render_target.BeginDraw();
             self.render_target.Clear(None);
@@ -934,6 +938,11 @@ impl Renderer {
             Align::LeftTop => position.y,
             Align::LeftCenter | Align::RightCenter => position.y - metrics.height / 2.0,
         };
+        // Snap the text origin to whole pixels: the same glyph at a fractional
+        // position is rasterised heavier or lighter, so two indicators on
+        // different fractional coordinates looked like different fonts.
+        let x = (x * self.ppp).round() / self.ppp;
+        let y = (y * self.ppp).round() / self.ppp;
         let brush = self.brush(colour)?;
         unsafe {
             self.render_target.DrawTextLayout(

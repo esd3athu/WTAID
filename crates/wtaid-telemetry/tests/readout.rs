@@ -149,6 +149,25 @@ fn state_validity_wins_when_both_bodies_are_present() {
 }
 
 #[test]
+fn an_empty_state_body_is_a_broken_frame() {
+    // A hiccup on the game's server returned an empty `/state` while
+    // `/indicators` still said `valid: true` without any of the values the HUD
+    // shows. Such a frame must stay invalid instead of reading as a flight
+    // with every number missing (which made values blink and restarted alerts).
+    let snapshot = RawSnapshot::at(
+        1,
+        0,
+        "test",
+        r#"{"valid": true, "army": "air", "type": "f_16a", "throttle": 1.0}"#,
+    )
+    .with_state("");
+    assert!(!snapshot.readout().valid);
+
+    let snapshot = RawSnapshot::at(1, 0, "test", r#"{"valid": true}"#).with_state("{broken");
+    assert!(!snapshot.readout().valid);
+}
+
+#[test]
 fn a_frame_without_state_trusts_indicators() {
     // Schema 1 recordings have no authority to ask.
     let snapshot = RawSnapshot::at(1, 0, "test", r#"{"valid": true, "speed": 10.0}"#);

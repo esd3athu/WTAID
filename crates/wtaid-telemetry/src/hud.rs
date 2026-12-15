@@ -150,7 +150,14 @@ impl Readout {
         // Keep an explicitly invalid `/state`: it is the authority on whether
         // the player is in an aircraft, and some builds keep `valid: true` in
         // `/indicators` while parked in the hangar.
-        let state = snapshot.flight_state().and_then(|parsed| parsed.ok());
+        let flight_state = snapshot.flight_state();
+        // A `/state` body that was polled but cannot be parsed (an empty reply
+        // during a server hiccup) is a broken frame, not proof of a missing
+        // aircraft: falling back to `/indicators` would mark the frame valid
+        // while every value the HUD shows is missing, which made the numbers
+        // blink and restarted alerts mid-cycle.
+        let state_broken = matches!(flight_state, Some(Err(_)));
+        let state = flight_state.and_then(|parsed| parsed.ok());
 
         // `/state` first for the airspeed group: IAS, Mach and TAS must come
         // from one atmosphere model. `/indicators` is only the fallback for old
@@ -273,6 +280,7 @@ impl Readout {
         Self {
             valid: match &state {
                 Some(state) => state.valid(),
+                None if state_broken => false,
                 None => indicators.as_ref().is_some_and(Indicators::valid),
             },
             aircraft: indicators

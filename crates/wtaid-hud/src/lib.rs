@@ -1140,8 +1140,10 @@ impl TextItem {
         self.search[2] = self.search[2].clamp(8, 4096);
         self.search[3] = self.search[3].clamp(8, 4096);
         self.scale = self.scale.clamp(1, 4);
-        self.x = sane(self.x, -8192.0, 8192.0, 24.0);
-        self.y = sane(self.y, -8192.0, 8192.0, 24.0);
+        // Whole points: fractional coordinates put the same glyph at a
+        // different subpixel phase, which changes how heavy it looks.
+        self.x = sane(self.x, -8192.0, 8192.0, 24.0).round();
+        self.y = sane(self.y, -8192.0, 8192.0, 24.0).round();
         self.size = sane(self.size, 8.0, 120.0, 20.0);
         self.prefix = self.prefix.chars().take(32).collect();
         self.suffix = self.suffix.chars().take(32).collect();
@@ -1421,8 +1423,8 @@ impl Profile {
         self.indicators.truncate(64);
         for indicator in &mut self.indicators {
             indicator.engine = indicator.engine.clamp(1, MAX_ENGINES);
-            indicator.x = sane(indicator.x, 0.0, self.canvas.width - 8.0, 16.0);
-            indicator.y = sane(indicator.y, 0.0, self.canvas.height - 8.0, 16.0);
+            indicator.x = sane(indicator.x, 0.0, self.canvas.width - 8.0, 16.0).round();
+            indicator.y = sane(indicator.y, 0.0, self.canvas.height - 8.0, 16.0).round();
             indicator.width = sane(indicator.width, 20.0, 1000.0, 120.0);
             indicator.size = sane(indicator.size, 8.0, 96.0, 20.0);
             if let Some(decimals) = indicator.decimals {
@@ -1490,6 +1492,25 @@ pub enum ProfileError {
     Io(#[from] std::io::Error),
     #[error("invalid profile JSON: {0}")]
     Json(#[from] serde_json::Error),
+}
+
+#[test]
+fn positions_are_whole_points() {
+    let mut profile = Profile::default();
+    profile.canvas.width = 1920.0;
+    profile.canvas.height = 1080.0;
+    profile.indicators[0].x = 650.8;
+    profile.indicators[0].y = 1018.4;
+    profile.texts.push(TextItem {
+        x: 1355.9995,
+        y: 643.19934,
+        ..TextItem::default()
+    });
+    profile.sanitise();
+    assert_eq!(profile.indicators[0].x, 651.0);
+    assert_eq!(profile.indicators[0].y, 1018.0);
+    assert_eq!(profile.texts[0].x, 1356.0);
+    assert_eq!(profile.texts[0].y, 643.0);
 }
 
 #[test]

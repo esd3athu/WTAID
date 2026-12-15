@@ -141,10 +141,14 @@ impl TelemetrySource for HttpSource {
 
     fn poll(&mut self) -> Result<Poll, TelemetryError> {
         let body = self.fetch()?;
+        // A configured `/state` that could not be fetched is attached as an
+        // empty body rather than omitted: the frame then reads as broken
+        // instead of falling back to `/indicators`, which on some builds is
+        // `valid: true` with none of the values the HUD shows.
         let state = self
             .state_url
             .as_deref()
-            .and_then(|url| self.fetch_url(url).ok());
+            .map(|url| self.fetch_url(url).unwrap_or_default());
         self.seq += 1;
 
         let mut snapshot = RawSnapshot::new(self.seq, self.url.clone(), body);
@@ -171,6 +175,47 @@ mod tests {
         let source = HttpSource::with_state("http://127.0.0.1:9999", DEFAULT_TIMEOUT);
         assert_eq!(source.url(), "http://127.0.0.1:9999/indicators");
         assert_eq!(source.state_url(), Some("http://127.0.0.1:9999/state"));
+    }
+
+    #[test]
+    fn an_empty_state_reply_is_attached_as_an_empty_body() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut request = [0u8; 1024];
+                let read = stream.read(&mut request).unwrap_or(0);
+                let text = String::from_utf8_lossy(&request[..read]);
+                let body = if text.starts_with("GET /state") {
+                    ""
+                } else {
+                    r#"{"valid": true}"#
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.flush();
+            }
+        });
+
+        let mut source =
+            HttpSource::with_state(&format!("http://127.0.0.1:{port}"), DEFAULT_TIMEOUT);
+        let poll = source.poll().expect("poll");
+        let Poll::Data(snapshot) = poll else {
+            panic!("expected a frame");
+        };
+        let _ = server.join();
+        assert_eq!(snapshot.state.as_deref(), Some(""));
+        assert!(!snapshot.readout().valid);
     }
 
     #[test]

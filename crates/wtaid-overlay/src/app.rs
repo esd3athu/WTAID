@@ -1759,12 +1759,19 @@ fn compile_source(source: &str) -> Result<Expression, String> {
 /// Text on a dark outline, so it stays readable over sky and ground without a
 /// background box.
 fn shadowed_text(ui: &mut Ui<'_>, pos: Pos2, align: Align, text: &str, font: Font, colour: Color) {
-    let outline = (font.size * 0.06).clamp(1.0, 3.0);
+    // A whole-pixel outline, the same on every side: the old set of offsets had
+    // an extra bottom-right copy and a fractional width, which made the shadow
+    // look tilted and thicker on some indicators than on others.
+    let ppp = ui.pixels_per_point().max(0.05);
+    let outline = (font.size * ppp * 0.06).round().clamp(1.0, 3.0) / ppp;
     for offset in [
         vec2(-outline, 0.0),
         vec2(outline, 0.0),
         vec2(0.0, -outline),
         vec2(0.0, outline),
+        vec2(-outline, -outline),
+        vec2(outline, -outline),
+        vec2(-outline, outline),
         vec2(outline, outline),
     ] {
         ui.text(pos + offset, align, text, font, SHADOW);
