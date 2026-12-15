@@ -33,7 +33,10 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `anyhow` 1.0.105 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/anyhow>
 - `arboard` 3.7.0 (MIT OR Apache-2.0) — Copyright (c) 2022 The Arboard contributors — <https://github.com/1Password/arboard>
 - `arrayvec` 0.7.9 (MIT OR Apache-2.0) — Copyright (c) Ulrik Sverdrup "bluss" 2015-2023 — <https://github.com/bluss/arrayvec>
+- `ash` 0.38.0+1.3.281 (MIT OR Apache-2.0) — Copyright 2016 Maik Klein; Copyright (c) 2016 ASH — <https://github.com/ash-rs/ash>
 - `base64` 0.23.1 (MIT OR Apache-2.0) — Copyright (c) 2025 Alice Maz, Marshall Pierce — <https://github.com/marshallpierce/rust-base64>
+- `bit-set` 0.8.0 (Apache-2.0 OR MIT) — Copyright (c) 2023 The Rust Project Developers — <https://github.com/contain-rs/bit-set>
+- `bit-vec` 0.8.0 (Apache-2.0 OR MIT) — Copyright (c) 2023 The Rust Project Developers — <https://github.com/contain-rs/bit-vec>
 - `bitflags` 1.3.2 (MIT/Apache-2.0) — Copyright (c) 2014 The Rust Project Developers — <https://github.com/bitflags/bitflags>
 - `bitflags` 2.13.2 (MIT OR Apache-2.0) — Copyright (c) 2014 The Rust Project Developers — <https://github.com/bitflags/bitflags>
 - `bytemuck` 1.25.2 (Zlib OR Apache-2.0 OR MIT) — Copyright (c) 2019 Daniel "Lokathor" Gee. — <https://github.com/Lokathor/bytemuck>
@@ -59,12 +62,14 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `ecolor` 0.32.3 (MIT OR Apache-2.0) — Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>, Andreas Reich <reichandreas@gmx.de> — <https://github.com/emilk/egui>
 - `eframe` 0.32.3 (MIT OR Apache-2.0) — Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com> — <https://github.com/emilk/egui/tree/main/crates/eframe>
 - `egui` 0.32.3 (MIT OR Apache-2.0) — Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com> — <https://github.com/emilk/egui>
+- `egui-wgpu` 0.32.3 (MIT OR Apache-2.0) — Copyright (c) Nils Hasenbanck <nils@hasenbanck.de>, embotech <opensource@embotech.com>, Emil Ernerfeldt <emil.ernerfeldt@gmail.com> — <https://github.com/emilk/egui/tree/main/crates/egui-wgpu>
 - `egui-winit` 0.32.3 (MIT OR Apache-2.0) — Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com> — <https://github.com/emilk/egui/tree/main/crates/egui-winit>
 - `egui_glow` 0.32.3 (MIT OR Apache-2.0) — Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com> — <https://github.com/emilk/egui/tree/main/crates/egui_glow>
 - `either` 1.19.0 (MIT OR Apache-2.0) — Copyright (c) 2015 — <https://github.com/rayon-rs/either>
 - `emath` 0.32.3 (MIT OR Apache-2.0) — Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com> — <https://github.com/emilk/egui/tree/main/crates/emath>
 - `encoding_rs` 0.8.35 ((Apache-2.0 OR MIT) AND BSD-3-Clause) — Copyright Mozilla Foundation; Copyright © WHATWG (Apple, Google, Mozilla, Microsoft). — <https://github.com/hsivonen/encoding_rs>
 - `epaint` 0.32.3 (MIT OR Apache-2.0) — Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com> — <https://github.com/emilk/egui/tree/main/crates/epaint>
+- `equivalent` 1.0.3 (Apache-2.0 OR MIT) — Copyright (c) 2016--2023 — <https://github.com/indexmap-rs/equivalent>
 - `extended` 0.1.0 — Copyright 2022 Dietrich Epp — <https://github.com/depp/extended-rs>
 - `fdeflate` 0.3.7 (MIT OR Apache-2.0) — Copyright (c) The image-rs Developers — <https://github.com/image-rs/fdeflate>
 - `flate2` 1.1.11 (MIT OR Apache-2.0) — Copyright (c) 2014-2026 Alex Crichton — <https://github.com/rust-lang/flate2-rs>
@@ -72,6 +77,12 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `global-hotkey` 0.10.0 (Apache-2.0 OR MIT) — Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy — <https://github.com/tauri-apps/global-hotkey>
 - `glow` 0.16.0 (MIT OR Apache-2.0 OR Zlib) — Copyright (c) Joshua Groves <josh@joshgroves.com>, Dzmitry Malyshau <kvarkus@gmail.com> — <https://github.com/grovesNL/glow>
 - `glutin-winit` 0.5.0 — Copyright © 2022 Kirill Chibisov — <https://github.com/rust-windowing/glutin>
+- `gpu-alloc` 0.6.2 (MIT OR Apache-2.0) — Copyright (c) Zakarum <roman@barykin.me> — <https://github.com/zakarumych/gpu-alloc>
+- `gpu-alloc-types` 0.3.1 (MIT OR Apache-2.0) — Copyright (c) Zakarum <roman@barykin.me> — <https://github.com/zakarumych/gpu-alloc>
+- `gpu-allocator` 0.27.0 (MIT OR Apache-2.0) — Copyright 2021 Traverse Research B.V.; Copyright (c) 2021 Traverse Research B.V. — <https://github.com/Traverse-Research/gpu-allocator>
+- `gpu-descriptor` 0.3.2 (MIT OR Apache-2.0) — Copyright (c) Zakarum <zakarumych@ya.ru> — <https://github.com/zakarumych/gpu-descriptor>
+- `gpu-descriptor-types` 0.2.0 (MIT OR Apache-2.0) — Copyright (c) Zakarum <zakarumych@ya.ru> — <https://github.com/zakarumych/gpu-descriptor>
+- `half` 2.7.1 (MIT OR Apache-2.0) — Copyright (c) Kathryn Long <squeeself@gmail.com> — <https://github.com/VoidStarKat/half-rs>
 - `hashbrown` 0.17.2 (MIT OR Apache-2.0) — Copyright (c) 2016 Amanieu d'Antras — <https://github.com/rust-lang/hashbrown>
 - `hashbrown` 0.15.5 (MIT OR Apache-2.0) — Copyright (c) 2016 Amanieu d'Antras — <https://github.com/rust-lang/hashbrown>
 - `heck` 0.5.0 (MIT OR Apache-2.0) — Copyright (c) 2015 The Rust Project Developers — <https://github.com/withoutboats/heck>
@@ -80,10 +91,14 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `idna` 1.1.0 (MIT OR Apache-2.0) — Copyright (c) 2013-2025 The rust-url developers — <https://github.com/servo/rust-url/>
 - `idna_adapter` 1.2.1 (Apache-2.0 OR MIT) — Copyright (c) The rust-url developers — <https://github.com/hsivonen/idna_adapter>
 - `image` 0.25.9 (MIT OR Apache-2.0) — Copyright (c) The image-rs Developers — <https://github.com/image-rs/image>
+- `indexmap` 2.14.2 (Apache-2.0 OR MIT) — Copyright (c) 2016--2017 — <https://github.com/indexmap-rs/indexmap>
 - `is_terminal_polyfill` 1.70.2 (MIT OR Apache-2.0) — Copyright (c) Individual contributors — <https://github.com/polyfill-rs/is_terminal_polyfill>
 - `itoa` 1.0.19 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/itoa>
 - `keyboard-types` 0.8.3 (MIT OR Apache-2.0) — Copyright (c) 2017 Pyfisch — <https://github.com/rust-windowing/keyboard-types>
+- `khronos-egl` 6.0.0 (MIT/Apache-2.0) — Copyright (c) Timothée Haudebourg <author@haudebourg.net>, Sean Kerr <sean@metatomic.io> — <https://github.com/timothee-haudebourg/khronos-egl>
 - `lazy_static` 1.5.1 (MIT OR Apache-2.0) — Copyright (c) Marvin Löbel <loebel.marvin@gmail.com> — <https://github.com/rust-lang-nursery/lazy-static.rs>
+- `libc` 0.2.191 (MIT OR Apache-2.0) — Copyright (c) The Rust Project Developers — <https://github.com/rust-lang/libc>
+- `libm` 0.2.16 — Copyright (c) 2018 Jorge Aparicio; Copyright © 2005-2020 Rich Felker, et al.; Copyright © 1993,2004 Sun Microsystems or; Copyright © 2003-2011 David Schultz or — <https://github.com/rust-lang/compiler-builtins>
 - `litrs` 1.1.0 (MIT OR Apache-2.0) — Copyright (c) 2020 Project Developers — <https://github.com/LukasKalbertodt/litrs>
 - `lock_api` 0.4.14 (MIT OR Apache-2.0) — Copyright (c) 2016 The Rust Project Developers — <https://github.com/Amanieu/parking_lot>
 - `log` 0.4.35 (MIT OR Apache-2.0) — Copyright (c) 2014 The Rust Project Developers — <https://github.com/rust-lang/log>
@@ -91,6 +106,7 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `memoffset` 0.9.1 — Copyright (c) 2017 Gilad Naaman — <https://github.com/Gilnaa/memoffset>
 - `miniz_oxide` 0.9.1 (MIT OR Zlib OR Apache-2.0) — Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC; Copyright (c) 2017 Frommi; Copyright (c) 2017-2024 oyvindln — <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide>
 - `miniz_oxide` 0.8.9 (MIT OR Zlib OR Apache-2.0) — Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC; Copyright (c) 2017 Frommi; Copyright (c) 2017-2024 oyvindln — <https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide>
+- `naga` 25.0.1 (MIT OR Apache-2.0) — Copyright (c) gfx-rs developers — <https://github.com/gfx-rs/wgpu/tree/trunk/naga>
 - `nohash-hasher` 0.2.0 (Apache-2.0 OR MIT) — Copyright 2018 Parity Technologies (UK) Ltd. — <https://github.com/paritytech/nohash-hasher>
 - `num-bigint` 0.4.8 (MIT OR Apache-2.0) — Copyright (c) 2014 The Rust Project Developers — <https://github.com/rust-num/num-bigint>
 - `num-integer` 0.1.47 (MIT OR Apache-2.0) — Copyright (c) 2014 The Rust Project Developers — <https://github.com/rust-num/num-integer>
@@ -100,17 +116,21 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `ocrs` 0.14.0 (MIT OR Apache-2.0) — Copyright (c) Robert Knight — <https://github.com/robertknight/ocrs>
 - `once_cell` 1.21.4 (MIT OR Apache-2.0) — Copyright (c) Aleksey Kladov <aleksey.kladov@gmail.com> — <https://github.com/matklad/once_cell>
 - `once_cell_polyfill` 1.70.2 (MIT OR Apache-2.0) — Copyright (c) Individual contributors — <https://github.com/polyfill-rs/once_cell_polyfill>
+- `ordered-float` 4.6.0 — Copyright (c) 2015 Jonathan Reem — <https://github.com/reem/rust-ordered-float>
 - `parking_lot` 0.12.5 (MIT OR Apache-2.0) — Copyright (c) 2016 The Rust Project Developers — <https://github.com/Amanieu/parking_lot>
 - `parking_lot_core` 0.9.12 (MIT OR Apache-2.0) — Copyright (c) 2016 The Rust Project Developers — <https://github.com/Amanieu/parking_lot>
 - `percent-encoding` 2.3.2 (MIT OR Apache-2.0) — Copyright (c) 2013-2025 The rust-url developers — <https://github.com/servo/rust-url/>
 - `pin-project-lite` 0.2.18 (Apache-2.0 OR MIT) — Copyright (c) the pin-project-lite authors — <https://github.com/taiki-e/pin-project-lite>
 - `png` 0.18.1 (MIT OR Apache-2.0) — Copyright (c) 2015 nwin — <https://github.com/image-rs/image-png>
+- `presser` 0.3.1 (MIT OR Apache-2.0) — Copyright (c) 2019 Embark Studios — <https://github.com/EmbarkStudios/presser>
 - `proc-macro2` 1.0.107 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com> — <https://github.com/dtolnay/proc-macro2>
 - `profiling` 1.0.18 (MIT OR Apache-2.0) — Copyright (c) Philip Degarmo <aclysma@gmail.com> — <https://github.com/aclysma/profiling>
 - `quote` 1.0.47 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/quote>
+- `range-alloc` 0.1.5 (MIT OR Apache-2.0) — Copyright (c) 2023 The gfx-rs developers — <https://github.com/gfx-rs/range-alloc>
 - `raw-window-handle` 0.6.2 (MIT OR Apache-2.0 OR Zlib) — Copyright (c) 2019 Osspial; Copyright (c) 2020 Osspial — <https://github.com/rust-windowing/raw-window-handle>
 - `rayon` 1.12.0 (MIT OR Apache-2.0) — Copyright (c) 2010 The Rust Project Developers — <https://github.com/rayon-rs/rayon>
 - `rayon-core` 1.13.0 (MIT OR Apache-2.0) — Copyright (c) 2010 The Rust Project Developers — <https://github.com/rayon-rs/rayon>
+- `renderdoc-sys` 1.1.0 (MIT OR Apache-2.0) — Copyright (c) 2022 Eyal Kalderon — <https://github.com/ebkalderon/renderdoc-rs>
 - `rodio` 0.21.1 (MIT OR Apache-2.0) — Copyright 2015 Pierre Krieger — <https://github.com/RustAudio/rodio>
 - `rten` 0.28.0 (MIT OR Apache-2.0) — Copyright (c) Robert Knight — <https://github.com/robertknight/rten>
 - `rten-base` 0.28.0 (MIT OR Apache-2.0) — Copyright (c) Robert Knight — <https://github.com/robertknight/rten>
@@ -125,6 +145,7 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `rten-vecmath` 0.28.0 (MIT OR Apache-2.0) — Copyright (c) Robert Knight — <https://github.com/robertknight/rten>
 - `rustc-hash` 1.1.0 (Apache-2.0/MIT) — Copyright (c) The Rust Project Developers — <https://github.com/rust-lang-nursery/rustc-hash>
 - `rustc-hash` 2.1.3 (Apache-2.0 OR MIT) — Copyright (c) The Rust Project Developers — <https://github.com/rust-lang/rustc-hash>
+- `rustversion` 1.0.23 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/rustversion>
 - `scopeguard` 1.2.0 (MIT OR Apache-2.0) — Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers — <https://github.com/bluss/scopeguard>
 - `serde` 1.0.229 (MIT OR Apache-2.0) — Copyright (c) Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com> — <https://github.com/serde-rs/serde>
 - `serde_core` 1.0.229 (MIT OR Apache-2.0) — Copyright (c) Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com> — <https://github.com/serde-rs/serde>
@@ -136,9 +157,12 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `stable_deref_trait` 1.2.1 (MIT OR Apache-2.0) — Copyright (c) 2017 Robert Grosse — <https://github.com/storyyeller/stable_deref_trait>
 - `static_assertions` 1.1.0 (MIT OR Apache-2.0) — Copyright (c) 2017 Nikolai Vazquez — <https://github.com/nvzqz/static-assertions-rs>
 - `strsim` 0.11.1 — Copyright (c) 2015 Danny Guo; Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>; Copyright (c) 2018 Akash Kurdekar — <https://github.com/rapidfuzz/strsim-rs>
+- `strum` 0.26.3 — Copyright (c) 2019 Peter Glotfelty — <https://github.com/Peternator7/strum>
+- `strum_macros` 0.26.4 — Copyright (c) 2019 Peter Glotfelty — <https://github.com/Peternator7/strum>
 - `syn` 2.0.119 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/syn>
 - `syn` 3.0.10 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/syn>
 - `synstructure` 0.14.0 — Copyright 2016 Nika Layzell — <https://github.com/mystor/synstructure>
+- `termcolor` 1.4.1 (Unlicense OR MIT) — Copyright (c) 2015 Andrew Gallant — <https://github.com/BurntSushi/termcolor>
 - `thiserror` 2.0.21 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/thiserror>
 - `thiserror` 1.0.69 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/thiserror>
 - `thiserror-impl` 2.0.21 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/thiserror>
@@ -146,9 +170,11 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `tracing` 0.1.44 — Copyright (c) 2019 Tokio Contributors — <https://github.com/tokio-rs/tracing>
 - `tracing-core` 0.1.36 — Copyright (c) 2019 Tokio Contributors — <https://github.com/tokio-rs/tracing>
 - `ttf-parser` 0.25.1 (MIT OR Apache-2.0) — Copyright (c) 2018 Yevhenii Reizner — <https://github.com/harfbuzz/ttf-parser>
+- `type-map` 0.5.1 (MIT/Apache-2.0) — Copyright 2017-NOW Actix Team; Copyright (c) 2022 Jacob Brown; Copyright (c) 2017-NOW Actix Team — <https://github.com/kardeiz/type-map>
 - `typeid` 1.0.3 (MIT OR Apache-2.0) — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/typeid>
 - `unicode-ident` 1.0.27 ((MIT OR Apache-2.0) AND Unicode-3.0) — Copyright © 1991-2023 Unicode, Inc. — <https://github.com/dtolnay/unicode-ident>
 - `unicode-segmentation` 1.13.3 (MIT OR Apache-2.0) — Copyright (c) 2015 The Rust Project Developers — <https://github.com/unicode-rs/unicode-segmentation>
+- `unicode-width` 0.2.3 (MIT OR Apache-2.0) — Copyright (c) 2015 The Rust Project Developers — <https://github.com/unicode-rs/unicode-width>
 - `ureq` 3.5.2 (MIT OR Apache-2.0) — Copyright (c) 2019 Martin Algesten — <https://github.com/algesten/ureq>
 - `ureq-proto` 0.7.1 (MIT OR Apache-2.0) — Copyright 2022 Martin Algesten — <https://github.com/algesten/ureq-proto>
 - `url` 2.5.9 (MIT OR Apache-2.0) — Copyright (c) 2013-2025 The rust-url developers — <https://github.com/servo/rust-url>
@@ -158,8 +184,14 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `utf_types` 1.0.0 (Apache-2.0 OR MIT) — Copyright Mozilla Foundation — <https://github.com/hsivonen/utf_types>
 - `web-time` 1.1.0 (MIT OR Apache-2.0) — Copyright 2023 dAxpeDDa; Copyright (c) 2023 dAxpeDDa — <https://github.com/daxpedda/web-time>
 - `webbrowser` 1.2.8 (MIT OR Apache-2.0) — Copyright (c) 2015-2022 Amod Malviya — <https://github.com/amodm/webbrowser-rs>
+- `wgpu` 25.0.2 (MIT OR Apache-2.0) — Copyright (c) 2021 The gfx-rs developers — <https://github.com/gfx-rs/wgpu>
+- `wgpu-core` 25.0.2 (MIT OR Apache-2.0) — Copyright (c) 2021 The gfx-rs developers — <https://github.com/gfx-rs/wgpu>
+- `wgpu-core-deps-windows-linux-android` 25.0.0 (MIT OR Apache-2.0) — Copyright (c) gfx-rs developers — <https://github.com/gfx-rs/wgpu>
+- `wgpu-hal` 25.0.2 (MIT OR Apache-2.0) — Copyright (c) 2021 The gfx-rs developers — <https://github.com/gfx-rs/wgpu>
+- `wgpu-types` 25.0.0 (MIT OR Apache-2.0) — Copyright (c) gfx-rs developers — <https://github.com/gfx-rs/wgpu>
 - `widestring` 1.2.1 (MIT OR Apache-2.0) — Copyright (c) the widestring authors — <https://github.com/VoidStarKat/widestring-rs>
 - `winapi` 0.3.9 (MIT/Apache-2.0) — Copyright (c) 2015-2018 The winapi-rs Developers — <https://github.com/retep998/winapi-rs>
+- `winapi-util` 0.1.11 (Unlicense OR MIT) — Copyright (c) 2017 Andrew Gallant — <https://github.com/BurntSushi/winapi-util>
 - `windows` 0.58.0 (MIT OR Apache-2.0) — Copyright (c) Microsoft Corporation. — <https://github.com/microsoft/windows-rs>
 - `windows` 0.54.0 (MIT OR Apache-2.0) — Copyright (c) Microsoft Corporation. — <https://github.com/microsoft/windows-rs>
 - `windows` 0.61.3 (MIT OR Apache-2.0) — Copyright (c) Microsoft Corporation. — <https://github.com/microsoft/windows-rs>
@@ -208,6 +240,7 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `wtaid-overlay` 1.0.2 — Copyright (c) WTAID contributors — <https://github.com/wtaid/wtaid>
 - `wtaid-telemetry` 1.0.2 — Copyright (c) WTAID contributors — <https://github.com/wtaid/wtaid>
 - `zerocopy` 0.8.66 (BSD-2-Clause OR Apache-2.0 OR MIT) — Copyright 2023 The Fuchsia Authors; Copyright 2019 The Fuchsia Authors. — <https://github.com/google/zerocopy>
+- `zerocopy-derive` 0.8.66 (BSD-2-Clause OR Apache-2.0 OR MIT) — Copyright 2023 The Fuchsia Authors; Copyright 2019 The Fuchsia Authors. — <https://github.com/google/zerocopy>
 - `zmij` 1.0.23 — Copyright (c) David Tolnay <dtolnay@gmail.com> — <https://github.com/dtolnay/zmij>
 
 ### Apache-2.0
@@ -215,6 +248,7 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `ab_glyph` 0.2.32 — Copyright (c) Alex Butler <alexheretic@gmail.com> — <https://github.com/alexheretic/ab-glyph>
 - `ab_glyph_rasterizer` 0.1.10 — Copyright (c) Alex Butler <alexheretic@gmail.com> — <https://github.com/alexheretic/ab-glyph>
 - `accesskit_winit` 0.27.0 — Copyright (c) The AccessKit contributors — <https://github.com/AccessKit/accesskit>
+- `codespan-reporting` 0.12.0 — Copyright (c) Brendan Zabarauskas <bjzaba@yahoo.com.au> — <https://github.com/brendanzab/codespan>
 - `cpal` 0.16.0 — Copyright (c) the cpal authors — <https://github.com/rustaudio/cpal>
 - `display-info` 0.5.10 — Copyright (c) the display-info authors — <https://github.com/nashaofu/display-info.git>
 - `glutin` 0.32.3 — Copyright 2022 Kirill Chibisov — <https://github.com/rust-windowing/glutin>
@@ -223,6 +257,7 @@ Modified versions of the models must remain under CC BY-SA 4.0.
 - `moxcms` 0.7.11 (BSD-3-Clause OR Apache-2.0) — Copyright 2024 Radzivon Bartoshyk; Copyright (c) Radzivon Bartoshyk. All rights reserved. — <https://github.com/awxkee/moxcms.git>
 - `owned_ttf_parser` 0.25.1 — Copyright (c) Alex Butler <alexheretic@gmail.com> — <https://github.com/alexheretic/owned-ttf-parser>
 - `pxfm` 0.1.30 (BSD-3-Clause OR Apache-2.0) — Copyright 2024 Radzivon Bartoshyk; Copyright (c) Radzivon Bartoshyk. All rights reserved. — <https://github.com/awxkee/pxfm>
+- `spirv` 0.3.0+sdk-1.3.268.0 — Copyright (c) Lei Zhang <antiagainst@gmail.com> — <https://github.com/gfx-rs/rspirv>
 - `winit` 0.30.13 — Copyright (c) The winit contributors, Pierre Krieger <pierre.krieger1708@gmail.com> — <https://github.com/rust-windowing/winit>
 - `xcap` 0.9.11 — Copyright 2024 nashaofu — <https://github.com/nashaofu/xcap.git>
 
@@ -277,6 +312,7 @@ for the other `symphonia-*` crates (also https://github.com/pdeljanov/Symphonia)
 
 ### CC0-1.0
 
+- `hexf-parse` 0.2.1 — Copyright (c) Kang Seonghoon <public+rust@mearie.org> — <https://github.com/lifthrasiir/hexf>
 
 ### Fonts
 
