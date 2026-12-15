@@ -9,7 +9,7 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 authors = ["WTAID contributors"]
-repository = "https://github.com/wtaid/wtaid"
+repository = "https://github.com/esd3athu/WTAID"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -43,8 +43,8 @@ use windows_numerics::{Matrix3x2, Vector2};
 
 use crate::host::Options;
 use crate::ui::{
-    Align, Backend, Color, Family, Font, Image, Input, Painter, Pos2, Rect, Stroke, Ui, Vec2, pos2,
-    vec2,
+    Align, Backend, Color, Family, Font, Image, Input, Painter, Pos2, Rect, Stroke, TextOutline,
+    Ui, Vec2, pos2, vec2,
 };
 
 /// The default frame interval, replaced by the HUD rate on the first frame.
@@ -77,6 +77,10 @@ where
     let (width, height) = window.physical_size();
     let mut renderer = Renderer::new(window.hwnd(), width, height)?;
     let mut deadline = Instant::now();
+    // True while the previously presented frame had visible HUD content.
+    // A hidden frame draws nothing, so the surface is left alone; only the
+    // transition from visible to hidden needs one transparent present.
+    let mut had_content = false;
 
     loop {
         window.pump();
@@ -89,23 +93,37 @@ where
             if let Err(error) = renderer.ensure_size(width, height) {
                 eprintln!("wtaid: cannot resize the overlay surface: {error}");
             }
-            renderer.begin(window.pixels_per_point());
+            renderer.prepare(window.pixels_per_point());
             let input = window.take_input();
             {
                 let mut ui = Ui::new(&mut window, &mut renderer, input);
                 frame(&mut ui);
             }
-            if let Err(error) = renderer.end() {
+            let presented = match renderer.finish() {
+                Ok(presented) => presented,
                 // A lost device (driver update, GPU reset, a remote session
                 // starting) has to be rebuilt, not retried.
-                eprintln!("wtaid: cannot present the overlay frame: {error}");
-                match Renderer::new(window.hwnd(), width, height) {
-                    Ok(fresh) => renderer = fresh,
-                    Err(error) => {
-                        eprintln!("wtaid: cannot rebuild the overlay renderer: {error}");
+                Err(error) => {
+                    eprintln!("wtaid: cannot present the overlay frame: {error}");
+                    match Renderer::new(window.hwnd(), width, height) {
+                        Ok(fresh) => renderer = fresh,
+                        Err(error) => {
+                            eprintln!("wtaid: cannot rebuild the overlay renderer: {error}");
+                        }
                     }
+                    had_content = false;
+                    deadline = Instant::now() + window.frame_interval();
+                    continue;
+                }
+            };
+            if had_content && !presented {
+                // The HUD just became hidden: present one empty frame so the
+                // old numbers disappear instead of staying frozen on screen.
+                if let Err(error) = renderer.clear_and_present() {
+                    eprintln!("wtaid: cannot clear the overlay frame: {error}");
                 }
             }
+            had_content = presented;
             deadline = Instant::now() + window.frame_interval();
         }
         window.wait_until(deadline);
@@ -150,6 +168,11 @@ struct WindowState {
     dragging: Option<Drag>,
     ppp: f32,
     frame_interval: Duration,
+    /// Cached bounds, refreshed on window messages instead of every frame.
+    client_width: u32,
+    client_height: u32,
+    outer_left: i32,
+    outer_top: i32,
 }
 
 impl WindowState {
@@ -162,8 +185,28 @@ impl WindowState {
             dragging: None,
             ppp,
             frame_interval: DEFAULT_INTERVAL,
+            client_width: 1,
+            client_height: 1,
+            outer_left: 0,
+            outer_top: 0,
         }
     }
+}
+
+/// Read the window size and position once after a bounds-changing call.
+fn refresh_bounds(hwnd: HWND, state: &mut WindowState) {
+    let mut client = RECT::default();
+    let mut outer = RECT::default();
+    unsafe {
+        let _ = GetClientRect(hwnd, &mut client);
+        let _ = GetWindowRect(hwnd, &mut outer);
+    }
+    if client.right > client.left && client.bottom > client.top {
+        state.client_width = (client.right - client.left) as u32;
+        state.client_height = (client.bottom - client.top) as u32;
+    }
+    state.outer_left = outer.left;
+    state.outer_top = outer.top;
 }
 
 /// The overlay window.
@@ -267,6 +310,7 @@ impl Window {
             );
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         }
+        refresh_bounds(window.hwnd, &mut window.state);
         Ok(window)
     }
 
@@ -282,13 +326,9 @@ impl Window {
     }
 
     fn physical_size(&self) -> (u32, u32) {
-        let mut rect = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.hwnd, &mut rect);
-        }
         (
-            (rect.right - rect.left).max(1) as u32,
-            (rect.bottom - rect.top).max(1) as u32,
+            self.state.client_width.max(1),
+            self.state.client_height.max(1),
         )
     }
 
@@ -336,7 +376,6 @@ impl Window {
 
     /// The input snapshot for one frame; the edge flags reset here.
     fn take_input(&mut self) -> Input {
-        self.refresh_dpi();
         let input = self.state.input;
         self.state.input.primary_pressed = false;
         self.state.input.primary_released = false;
@@ -370,12 +409,11 @@ impl Backend for Window {
     }
 
     fn outer_position(&self) -> Option<Pos2> {
-        let mut rect = RECT::default();
-        unsafe {
-            GetWindowRect(self.hwnd, &mut rect).ok()?;
-        }
         let ppp = self.pixels_per_point();
-        Some(pos2(rect.left as f32 / ppp, rect.top as f32 / ppp))
+        Some(pos2(
+            self.state.outer_left as f32 / ppp,
+            self.state.outer_top as f32 / ppp,
+        ))
     }
 
     fn set_position(&mut self, position: Pos2) {
@@ -393,6 +431,7 @@ impl Backend for Window {
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
+        refresh_bounds(self.hwnd, &mut self.state);
     }
 
     fn set_size(&mut self, size: Vec2) {
@@ -410,6 +449,7 @@ impl Backend for Window {
                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
+        refresh_bounds(self.hwnd, &mut self.state);
         self.state.repaint = true;
     }
 
@@ -522,15 +562,19 @@ unsafe extern "system" fn wndproc(
                     if let Some(drag) = state.dragging {
                         let mut cursor = POINT::default();
                         let _ = GetCursorPos(&mut cursor);
+                        let left = drag.origin.left + (cursor.x - drag.cursor.x);
+                        let top = drag.origin.top + (cursor.y - drag.cursor.y);
                         let _ = SetWindowPos(
                             hwnd,
                             None,
-                            drag.origin.left + (cursor.x - drag.cursor.x),
-                            drag.origin.top + (cursor.y - drag.cursor.y),
+                            left,
+                            top,
                             0,
                             0,
                             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
                         );
+                        state.outer_left = left;
+                        state.outer_top = top;
                     }
                 }
                 LRESULT(0)
@@ -601,6 +645,7 @@ unsafe extern "system" fn wndproc(
             }
             WM_WINDOWPOSCHANGED => {
                 if let Some(state) = state_of(hwnd) {
+                    refresh_bounds(hwnd, state);
                     state.repaint = true;
                 }
                 DefWindowProcW(hwnd, message, wparam, lparam)
@@ -637,13 +682,6 @@ struct FormatKey {
     size: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct LayoutKey {
-    text: String,
-    family: Family,
-    size: u32,
-}
-
 /// Direct3D 11 device, DirectComposition swap chain and Direct2D drawing.
 struct Renderer {
     swapchain: IDXGISwapChain1,
@@ -658,13 +696,27 @@ struct Renderer {
     back_buffer: Option<ID2D1Bitmap1>,
     dwrite: IDWriteFactory,
     formats: HashMap<FormatKey, IDWriteTextFormat>,
-    layouts: HashMap<LayoutKey, IDWriteTextLayout>,
+    /// Layouts and their metrics, grouped by font so a lookup by `&str` does not
+    /// allocate a key for every text draw (each shadow offset is one draw).
+    layouts: HashMap<(Family, u32), HashMap<String, CachedLayout>>,
+    layout_count: usize,
     brushes: HashMap<[u8; 4], Brush>,
     width: u32,
     height: u32,
     /// Device pixels per point for the frame being drawn.
     ppp: f32,
+    /// True once the current frame has called `BeginDraw`.
+    started: bool,
     warned: bool,
+}
+
+/// One DirectWrite layout with the metrics needed to place it.
+#[derive(Clone)]
+struct CachedLayout {
+    layout: IDWriteTextLayout,
+    width: f32,
+    height: f32,
+    baseline: f32,
 }
 
 impl Renderer {
@@ -752,10 +804,12 @@ impl Renderer {
                 dwrite,
                 formats: HashMap::new(),
                 layouts: HashMap::new(),
+                layout_count: 0,
                 brushes: HashMap::new(),
                 width,
                 height,
                 ppp: 1.0,
+                started: false,
                 warned: false,
             };
             renderer.prepare_target()?;
@@ -810,17 +864,27 @@ impl Renderer {
         self.prepare_target()
     }
 
-    /// Clear to transparent and set the point-to-pixel scale.
-    fn begin(&mut self, ppp: f32) {
+    /// Start a frame: remember the point-to-pixel scale and leave the surface
+    /// untouched until something is actually drawn.
+    fn prepare(&mut self, ppp: f32) {
         self.ppp = ppp.max(0.05);
+        self.started = false;
+    }
+
+    /// Begin Direct2D drawing lazily, so a hidden HUD costs no clear or present.
+    fn ensure_started(&mut self) {
+        if self.started {
+            return;
+        }
+        self.started = true;
         unsafe {
             self.render_target.BeginDraw();
             self.render_target.Clear(None);
             let scale = Matrix3x2 {
-                M11: ppp,
+                M11: self.ppp,
                 M12: 0.0,
                 M21: 0.0,
-                M22: ppp,
+                M22: self.ppp,
                 M31: 0.0,
                 M32: 0.0,
             };
@@ -828,11 +892,23 @@ impl Renderer {
         }
     }
 
-    fn end(&mut self) -> anyhow::Result<()> {
+    /// Finish the frame. Returns whether anything was drawn and presented.
+    fn finish(&mut self) -> anyhow::Result<bool> {
+        if !self.started {
+            return Ok(false);
+        }
+        self.started = false;
         unsafe {
             self.render_target.EndDraw(None, None)?;
             self.swapchain.Present(1, DXGI_PRESENT(0)).ok()?;
         }
+        Ok(true)
+    }
+
+    /// Present one transparent frame, to remove content that is no longer drawn.
+    fn clear_and_present(&mut self) -> anyhow::Result<()> {
+        self.ensure_started();
+        self.finish()?;
         Ok(())
     }
 
@@ -895,14 +971,10 @@ impl Renderer {
         Ok(format)
     }
 
-    fn layout(&mut self, text: &str, font: Font) -> anyhow::Result<IDWriteTextLayout> {
-        let key = LayoutKey {
-            text: text.to_string(),
-            family: font.family,
-            size: font.size.to_bits(),
-        };
-        if let Some(layout) = self.layouts.get(&key) {
-            return Ok(layout.clone());
+    fn layout(&mut self, text: &str, font: Font) -> anyhow::Result<CachedLayout> {
+        let key = (font.family, font.size.to_bits());
+        if let Some(cached) = self.layouts.get(&key).and_then(|by_text| by_text.get(text)) {
+            return Ok(cached.clone());
         }
         let format = self.text_format(font)?;
         let wide: Vec<u16> = text.encode_utf16().collect();
@@ -910,11 +982,97 @@ impl Renderer {
             self.dwrite
                 .CreateTextLayout(&wide, &format, 10000.0, 10000.0)?
         };
-        if self.layouts.len() > 512 {
-            self.layouts.clear();
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        let mut line = DWRITE_LINE_METRICS::default();
+        let mut lines = 0u32;
+        unsafe {
+            layout.GetMetrics(&mut metrics)?;
+            layout.GetLineMetrics(Some(std::slice::from_mut(&mut line)), &mut lines)?;
         }
-        self.layouts.insert(key, layout.clone());
-        Ok(layout)
+        let baseline = if lines > 0 {
+            line.baseline
+        } else {
+            metrics.height
+        };
+        let cached = CachedLayout {
+            layout,
+            width: metrics.width,
+            height: metrics.height,
+            baseline,
+        };
+        if self.layout_count >= 512 {
+            self.layouts.clear();
+            self.layout_count = 0;
+        }
+        self.layouts
+            .entry(key)
+            .or_default()
+            .insert(text.to_string(), cached.clone());
+        self.layout_count += 1;
+        Ok(cached)
+    }
+
+    fn draw_styled_text(
+        &mut self,
+        position: Pos2,
+        align: Align,
+        text: &str,
+        font: Font,
+        colour: Color,
+        outline: Option<TextOutline>,
+    ) -> anyhow::Result<()> {
+        let cached = self.layout(text, font)?;
+        let x = match align {
+            Align::LeftTop | Align::LeftCenter | Align::LeftBaseline => position.x,
+            Align::RightBaseline => position.x - cached.width,
+        };
+        let y = match align {
+            Align::LeftTop => position.y,
+            Align::LeftCenter => position.y - cached.height / 2.0,
+            Align::LeftBaseline | Align::RightBaseline => position.y - cached.baseline,
+        };
+        // Snap the text origin to whole pixels: the same glyph at a fractional
+        // position is rasterised heavier or lighter, so two indicators on
+        // different fractional coordinates looked like different fonts.
+        let x = (x * self.ppp).round() / self.ppp;
+        let y = (y * self.ppp).round() / self.ppp;
+        self.ensure_started();
+        if let Some(outline) = outline {
+            let brush = self.brush(outline.colour)?;
+            let width = outline.width;
+            for [offset_x, offset_y] in [
+                [-width, 0.0],
+                [width, 0.0],
+                [0.0, -width],
+                [0.0, width],
+                [-width, -width],
+                [width, -width],
+                [-width, width],
+                [width, width],
+            ] {
+                unsafe {
+                    self.render_target.DrawTextLayout(
+                        Vector2 {
+                            X: x + offset_x,
+                            Y: y + offset_y,
+                        },
+                        &cached.layout,
+                        &brush,
+                        D2D1_DRAW_TEXT_OPTIONS_NONE,
+                    );
+                }
+            }
+        }
+        let brush = self.brush(colour)?;
+        unsafe {
+            self.render_target.DrawTextLayout(
+                Vector2 { X: x, Y: y },
+                &cached.layout,
+                &brush,
+                D2D1_DRAW_TEXT_OPTIONS_NONE,
+            );
+        }
+        Ok(())
     }
 
     fn draw_text(
@@ -925,53 +1083,11 @@ impl Renderer {
         font: Font,
         colour: Color,
     ) -> anyhow::Result<()> {
-        let layout = self.layout(text, font)?;
-        let mut metrics = DWRITE_TEXT_METRICS::default();
-        unsafe {
-            layout.GetMetrics(&mut metrics)?;
-        }
-        let x = match align {
-            Align::LeftTop | Align::LeftCenter | Align::LeftBaseline => position.x,
-            Align::RightCenter | Align::RightBaseline => position.x - metrics.width,
-        };
-        let y = match align {
-            Align::LeftTop => position.y,
-            Align::LeftCenter | Align::RightCenter => position.y - metrics.height / 2.0,
-            Align::LeftBaseline | Align::RightBaseline => {
-                // The baseline comes from the line metrics: Segoe UI and
-                // Consolas have different line heights, and the baseline is
-                // the only vertical reference they share.
-                let mut line = DWRITE_LINE_METRICS::default();
-                let mut lines = 0u32;
-                unsafe {
-                    layout.GetLineMetrics(Some(std::slice::from_mut(&mut line)), &mut lines)?;
-                }
-                let baseline = if lines > 0 {
-                    line.baseline
-                } else {
-                    metrics.height
-                };
-                position.y - baseline
-            }
-        };
-        // Snap the text origin to whole pixels: the same glyph at a fractional
-        // position is rasterised heavier or lighter, so two indicators on
-        // different fractional coordinates looked like different fonts.
-        let x = (x * self.ppp).round() / self.ppp;
-        let y = (y * self.ppp).round() / self.ppp;
-        let brush = self.brush(colour)?;
-        unsafe {
-            self.render_target.DrawTextLayout(
-                Vector2 { X: x, Y: y },
-                &layout,
-                &brush,
-                D2D1_DRAW_TEXT_OPTIONS_NONE,
-            );
-        }
-        Ok(())
+        self.draw_styled_text(position, align, text, font, colour, None)
     }
 
     fn fill(&mut self, rect: Rect, radius: f32, colour: Color) -> anyhow::Result<()> {
+        self.ensure_started();
         let brush = self.brush(colour)?;
         let area = to_rect(rect);
         let radius = radius.max(0.0);
@@ -993,6 +1109,7 @@ impl Renderer {
     }
 
     fn outline(&mut self, rect: Rect, radius: f32, stroke: Stroke) -> anyhow::Result<()> {
+        self.ensure_started();
         let brush = self.brush(stroke.color)?;
         let area = to_rect(rect);
         let radius = radius.max(0.0);
@@ -1024,6 +1141,22 @@ impl Painter for Renderer {
         }
     }
 
+    fn shadowed_text(
+        &mut self,
+        position: Pos2,
+        align: Align,
+        text: &str,
+        font: Font,
+        colour: Color,
+        outline: TextOutline,
+    ) {
+        if let Err(error) =
+            self.draw_styled_text(position, align, text, font, colour, Some(outline))
+        {
+            self.report(error);
+        }
+    }
+
     fn rect_filled(&mut self, rect: Rect, radius: f32, colour: Color) {
         if colour.a == 0 {
             return;
@@ -1046,6 +1179,7 @@ impl Painter for Renderer {
         let Some(Bitmap(bitmap)) = &image.0 else {
             return;
         };
+        self.ensure_started();
         let area = to_rect(rect);
         unsafe {
             self.render_target.DrawBitmap(
@@ -1063,6 +1197,7 @@ impl Painter for Renderer {
         if width == 0 || height == 0 || rgba.len() < expected {
             return Image::none();
         }
+        self.ensure_started();
         let properties = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
                 format: DXGI_FORMAT_R8G8B8A8_UNORM,

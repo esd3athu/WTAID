@@ -11,7 +11,7 @@ use eframe::egui;
 use wtaid_audio::SoundPlayer;
 use wtaid_config::{
     Config, HEARTBEAT_STALE, HotkeyModifiers, Language, UiState, WindowState, heartbeat_is_fresh,
-    heartbeat_path, list_profiles, profile_name, profile_path, sound_path, ui_state_path,
+    heartbeat_path, list_profiles, modified, profile_name, profile_path, sound_path, ui_state_path,
     unique_profile_name, window_state_path,
 };
 use wtaid_expr::Expression;
@@ -2867,7 +2867,13 @@ impl eframe::App for Settings {
         }
 
         self.ui(ctx);
-        ctx.request_repaint_after(Duration::from_millis(250));
+        // Input events repaint immediately; background checks can be slow while
+        // the window is idle, and faster only while something is in progress.
+        let busy = self.overlay.is_some()
+            || self.test_rx.is_some()
+            || self.text_test_rx.is_some()
+            || self.dirty_at.is_some();
+        ctx.request_repaint_after(Duration::from_millis(if busy { 500 } else { 1500 }));
     }
 }
 
@@ -2897,12 +2903,6 @@ fn wtaid_tools_path() -> Option<std::path::PathBuf> {
         .parent()
         .map(|directory| directory.join(name))
         .filter(|path| path.is_file())
-}
-
-fn modified(path: &std::path::Path) -> Option<SystemTime> {
-    fs::metadata(path)
-        .and_then(|metadata| metadata.modified())
-        .ok()
 }
 
 fn indicator_source(indicator: &Indicator) -> String {

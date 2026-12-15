@@ -303,8 +303,8 @@ In `/indicators`:
 Still unidentified, do not use: `blister1..12`, `weapon2`, `weapon4`.
 
 `Wx` is used as roll rate and `aviahorizon_roll` (fallback `bank`) as roll
-angle, matching WTRTI. The sign and scale of `Wx` are not verified yet;
-`bank` is stable over a whole flight but does not track roll or turn.
+angle. The sign and scale of `Wx` are not verified yet; `bank` is stable over
+a whole flight but does not track roll or turn.
 
 Open questions:
 

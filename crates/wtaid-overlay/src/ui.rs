@@ -172,6 +172,13 @@ pub struct Stroke {
     pub color: Color,
 }
 
+/// An outline drawn around text on all sides.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextOutline {
+    pub width: f32,
+    pub colour: Color,
+}
+
 impl Stroke {
     pub fn new(width: f32, color: Color) -> Self {
         Self { width, color }
@@ -183,7 +190,6 @@ impl Stroke {
 pub enum Align {
     LeftTop,
     LeftCenter,
-    RightCenter,
     /// The text baseline sits at the given y. Labels and values in different
     /// fonts share one baseline, so their rows line up even though the fonts
     /// have different line heights.
@@ -194,7 +200,6 @@ pub enum Align {
 impl Align {
     pub const LEFT_TOP: Self = Self::LeftTop;
     pub const LEFT_CENTER: Self = Self::LeftCenter;
-    pub const RIGHT_CENTER: Self = Self::RightCenter;
     pub const LEFT_BASELINE: Self = Self::LeftBaseline;
     pub const RIGHT_BASELINE: Self = Self::RightBaseline;
 }
@@ -259,6 +264,33 @@ pub struct Input {
 
 /// Drawing primitives. Implemented by the Direct2D renderer.
 pub trait Painter {
+    /// Draw text with an outline on all sides, using one layout when the
+    /// renderer supports it.
+    fn shadowed_text(
+        &mut self,
+        pos: Pos2,
+        align: Align,
+        text: &str,
+        font: Font,
+        colour: Color,
+        outline: TextOutline,
+    ) {
+        let width = outline.width;
+        for offset in [
+            vec2(-width, 0.0),
+            vec2(width, 0.0),
+            vec2(0.0, -width),
+            vec2(0.0, width),
+            vec2(-width, -width),
+            vec2(width, -width),
+            vec2(-width, width),
+            vec2(width, width),
+        ] {
+            self.text(pos + offset, align, text, font, outline.colour);
+        }
+        self.text(pos, align, text, font, colour);
+    }
+
     fn text(&mut self, pos: Pos2, align: Align, text: &str, font: Font, colour: Color);
     fn rect_filled(&mut self, rect: Rect, radius: f32, colour: Color);
     fn rect_stroke(&mut self, rect: Rect, radius: f32, stroke: Stroke);
@@ -355,6 +387,19 @@ impl<'a> Ui<'a> {
 
     pub fn text(&mut self, pos: Pos2, align: Align, text: &str, font: Font, colour: Color) {
         self.painter.text(pos, align, text, font, colour);
+    }
+
+    pub fn shadowed_text(
+        &mut self,
+        pos: Pos2,
+        align: Align,
+        text: &str,
+        font: Font,
+        colour: Color,
+        outline: TextOutline,
+    ) {
+        self.painter
+            .shadowed_text(pos, align, text, font, colour, outline);
     }
 
     pub fn rect_filled(&mut self, rect: Rect, radius: f32, colour: Color) {

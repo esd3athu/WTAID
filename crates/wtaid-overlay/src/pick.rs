@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use wtaid_config::Language;
 use wtaid_glyphs::{Anchor, ValueArea};
 use wtaid_hud::TextItem;
-use wtaid_ocr::{Frame, Region};
+use wtaid_ocr::Frame;
 
 use crate::ui::{Align, Color, Font, Image, Pos2, Rect, Stroke, Ui, pos2, vec2};
 
@@ -296,7 +296,8 @@ impl Picker {
         };
         let (vx, vy, vw, vh) = clamp(value);
         let (lx, ly, lw, lh) = clamp(label);
-        let label_frame = crop(frame, lx, ly, lw, lh)
+        let label_frame = frame
+            .crop(lx, ly, lw, lh)
             .ok_or_else(|| t(self.language, "подпись не помещается в кадр").to_string())?;
         let anchor = Anchor::calibrate(
             &self.anchor_name,
@@ -359,27 +360,4 @@ fn t(language: Language, russian: &'static str) -> &'static str {
         }
         _ => russian,
     }
-}
-
-fn crop(frame: &Frame, x: u32, y: u32, width: u32, height: u32) -> Option<Frame> {
-    if width == 0 || height == 0 || x + width > frame.width || y + height > frame.height {
-        return None;
-    }
-    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
-    for row in y..y + height {
-        let start = ((row * frame.width + x) * 4) as usize;
-        let end = start + width as usize * 4;
-        rgba.extend_from_slice(&frame.rgba[start..end]);
-    }
-    Some(Frame {
-        region: Region {
-            x,
-            y,
-            width,
-            height,
-        },
-        width,
-        height,
-        rgba,
-    })
 }

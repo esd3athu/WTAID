@@ -42,7 +42,6 @@ display-info = "0.5"
 windows-numerics = "0.3"
 windows = { version = "0.62", features = [
     "Foundation",
-    "Foundation_Numerics",
     "Win32_Foundation",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",

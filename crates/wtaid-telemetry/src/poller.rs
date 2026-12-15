@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::thread::{self, JoinHandle};
+use std::thread::{self, JoinHandle, Thread};
 use std::time::{Duration, Instant};
 
 use crate::source::{Poll, RawSnapshot, TelemetrySource};
@@ -78,6 +78,7 @@ pub struct Poller {
     stop: Arc<AtomicBool>,
     receiver: Receiver<Event>,
     handle: Option<JoinHandle<PollStats>>,
+    thread: Option<Thread>,
 }
 
 impl Poller {
@@ -100,11 +101,13 @@ impl Poller {
             .name("wtaid-poller".to_string())
             .spawn(move || run(&mut source, config, &sender, &thread_stop))
             .expect("failed to spawn the telemetry poller thread");
+        let thread = handle.thread().clone();
 
         Self {
             stop,
             receiver,
             handle: Some(handle),
+            thread: Some(thread),
         }
     }
 
@@ -123,6 +126,9 @@ impl Poller {
     /// Ask the thread to stop and wait for it. Safe to call more than once.
     pub fn stop(&mut self) -> Option<PollStats> {
         self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            thread.unpark();
+        }
         self.handle.take().and_then(|handle| handle.join().ok())
     }
 }
@@ -131,6 +137,9 @@ impl Drop for Poller {
     fn drop(&mut self) {
         if let Some(handle) = self.handle.take() {
             self.stop.store(true, Ordering::Relaxed);
+            if let Some(thread) = self.thread.take() {
+                thread.unpark();
+            }
             let _ = handle.join();
         }
     }
@@ -188,10 +197,9 @@ fn run<S: TelemetrySource>(
     stats
 }
 
-/// Sleep until `deadline`, waking early if `stop` is raised.
+/// Sleep until `deadline`, waking early if `stop` is raised and the poller is
+/// unparked by [`Poller::stop`]. No periodic wakeups between polls.
 fn wait_until(deadline: Instant, stop: &AtomicBool) {
-    const GRANULARITY: Duration = Duration::from_millis(10);
-
     loop {
         if stop.load(Ordering::Relaxed) {
             return;
@@ -200,7 +208,7 @@ fn wait_until(deadline: Instant, stop: &AtomicBool) {
         if now >= deadline {
             return;
         }
-        thread::sleep((deadline - now).min(GRANULARITY));
+        thread::park_timeout(deadline - now);
     }
 }
 

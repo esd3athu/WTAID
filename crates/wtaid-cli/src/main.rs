@@ -2,7 +2,7 @@
 //!
 //! These commands talk to the game, show what it reports, record it, and can
 //! OCR a region of the game window. The settings window and the overlay are
-//! separate binaries (`wtaid` and `wtaid-overlay`).
+//! separate binaries (`WTAID.exe` and `wtaid-overlay.exe`).
 
 mod capture;
 mod glyphs;
