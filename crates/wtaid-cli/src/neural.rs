@@ -26,6 +26,11 @@ pub struct Args {
     #[arg(long, value_name = "NAME")]
     anchor: Option<String>,
 
+    /// Scale the anchor template for a game window that differs from the
+    /// calibration resolution (for example 2.0 for 4K from a 1080p anchor).
+    #[arg(long, default_value_t = 1.0)]
+    base_scale: f32,
+
     /// Allow letters and punctuation as well, not only digits.
     #[arg(long)]
     any_text: bool,
@@ -96,7 +101,12 @@ pub fn run(args: &Args) -> Result<()> {
         let search = args.source.frame()?;
         let frame = match &anchor {
             Some(anchor) => {
-                let hit = anchor.search(&search.rgba, search.width, search.height);
+                let hit = anchor.search_scaled(
+                    &search.rgba,
+                    search.width,
+                    search.height,
+                    args.base_scale,
+                );
                 if hit.score < 0.45 {
                     println!("[{:>2}] label not found (best {:.2})", index + 1, hit.score);
                     continue;

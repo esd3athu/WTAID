@@ -608,6 +608,8 @@ fn save_debug(frame: &Frame, out: &Path) -> Result<()> {
         region: frame.region,
         width: ink.width(),
         height: ink.height(),
+        window_width: frame.window_width,
+        window_height: frame.window_height,
         rgba: ink.to_rgba(),
     };
     let colour = prepare_color(&frame.rgba, frame.width, frame.height);
@@ -615,6 +617,8 @@ fn save_debug(frame: &Frame, out: &Path) -> Result<()> {
         region: frame.region,
         width: colour.width(),
         height: colour.height(),
+        window_width: frame.window_width,
+        window_height: frame.window_height,
         rgba: colour.to_rgba(),
     };
     let mask_path = ink_path(out, "ink");

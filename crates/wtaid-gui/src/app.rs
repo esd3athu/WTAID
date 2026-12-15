@@ -619,17 +619,41 @@ impl Settings {
                 Some(tr("нужен wtaid-tools.exe рядом с WTAID.exe (full-сборка)").to_string());
             return;
         };
-        let search = format!(
-            "{},{},{},{}",
-            item.search[0], item.search[1], item.search[2], item.search[3]
-        );
+        let (search, scale, base_scale) = match wtaid_game::rect() {
+            Some(rect) => {
+                let resolution = item.resolution_scale(rect.height);
+                let region = item
+                    .scaled_search(rect.width, rect.height)
+                    .unwrap_or(item.search);
+                (
+                    format!("{},{},{},{}", region[0], region[1], region[2], region[3]),
+                    item.ocr_scale_at(resolution).to_string(),
+                    format!("{resolution:.4}"),
+                )
+            }
+            None => (
+                format!(
+                    "{},{},{},{}",
+                    item.search[0], item.search[1], item.search[2], item.search[3]
+                ),
+                item.scale.to_string(),
+                "1".to_string(),
+            ),
+        };
         let anchor = item.anchor.clone();
-        let scale = item.scale.to_string();
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let output = std::process::Command::new(tool)
                 .args([
-                    "neural", "--anchor", &anchor, "--region", &search, "--scale", &scale,
+                    "neural",
+                    "--anchor",
+                    &anchor,
+                    "--region",
+                    &search,
+                    "--scale",
+                    &scale,
+                    "--base-scale",
+                    &base_scale,
                 ])
                 .output();
             let result = match output {
@@ -2838,8 +2862,10 @@ impl Settings {
     }
 
     fn fit_canvas_to_monitor(&mut self) {
-        self.profile.canvas = Canvas::primary_monitor();
-        self.profile.sanitise();
+        let target = Canvas::primary_monitor();
+        // Scale the layout with the new canvas so 1080p → 2K/4K keeps the same
+        // relative positions and text sizes instead of bunching at the corner.
+        self.profile.rescale_canvas(target);
         // A monitor-sized canvas only lines up with the screen if the window
         // starts at the primary monitor's origin.
         let state = WindowState {

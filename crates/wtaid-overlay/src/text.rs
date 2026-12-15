@@ -79,16 +79,21 @@ impl Worker {
 /// HUD lives in the upper-left corner, so this is much smaller than the whole
 /// window; the individual search bands still absorb row shifts (for example a
 /// Mach line that appears or hides).
-fn capture_region(snapshot: &[TextItem]) -> Option<wtaid_ocr::Region> {
+fn capture_region(
+    snapshot: &[TextItem],
+    window_width: u32,
+    window_height: u32,
+) -> Option<wtaid_ocr::Region> {
     let mut min_x = u32::MAX;
     let mut min_y = u32::MAX;
     let mut max_x = 0_u32;
     let mut max_y = 0_u32;
     for item in snapshot.iter().filter(|item| item.visible) {
-        let x = item.search[0];
-        let y = item.search[1];
-        let right = x.saturating_add(item.search[2]);
-        let bottom = y.saturating_add(item.search[3]);
+        let Some([x, y, width, height]) = item.scaled_search(window_width, window_height) else {
+            continue;
+        };
+        let right = x.saturating_add(width);
+        let bottom = y.saturating_add(height);
         min_x = min_x.min(x);
         min_y = min_y.min(y);
         max_x = max_x.max(right);
@@ -111,6 +116,7 @@ fn run(
 ) {
     let mut live: Option<wtaid_ocr::LiveCapture> = None;
     let mut live_region: Option<wtaid_ocr::Region> = None;
+    let mut last_window_size: Option<(u32, u32)> = None;
     let mut trackers: Vec<CounterTracker> = Vec::new();
     let mut anchors: Vec<Option<Anchor>> = Vec::new();
     let mut last_hits: Vec<Option<AnchorHit>> = Vec::new();
@@ -143,33 +149,51 @@ fn run(
             // would keep copying frames nobody reads.
             live = None;
             live_region = None;
+            last_window_size = None;
             std::thread::sleep(INTERVAL);
             continue;
         }
         was_active = true;
-        let Some(region) = capture_region(&snapshot) else {
+        if !snapshot.iter().any(|item| item.visible) {
             live = None;
             live_region = None;
+            last_window_size = None;
             std::thread::sleep(INTERVAL);
             continue;
-        };
+        }
         // One persistent capture session per sortie, one frame per pass.
-        // Only the union of the visible search rectangles (upper-left HUD area)
-        // is copied out of each captured frame; the session is started on the
-        // first active pass and dropped when the aircraft is left.
+        // Start with one full frame to learn the game resolution, then keep
+        // only the union of the visible search rectangles (upper-left HUD
+        // area); the session is dropped when the aircraft is left.
         if live.as_ref().is_none_or(wtaid_ocr::LiveCapture::is_closed) {
-            live = wtaid_ocr::LiveCapture::start_region(wtaid_game::GAME_WINDOW_TITLE, region).ok();
-            live_region = Some(region);
-        } else if live_region != Some(region) {
-            if let Some(active) = &live {
-                active.set_region(region);
-            }
-            live_region = Some(region);
+            live = wtaid_ocr::LiveCapture::start(wtaid_game::GAME_WINDOW_TITLE).ok();
+            live_region = None;
+            last_window_size = None;
         }
         let Some(window) = live.as_ref().and_then(wtaid_ocr::LiveCapture::frame) else {
             std::thread::sleep(INTERVAL);
             continue;
         };
+        let window_size = (window.window_width, window.window_height);
+        if last_window_size != Some(window_size) {
+            last_window_size = Some(window_size);
+            for tracked in &mut trackers {
+                *tracked = CounterTracker::new();
+            }
+            last_hits.fill(None);
+        }
+        let Some(region) = capture_region(&snapshot, window_size.0, window_size.1) else {
+            live = None;
+            live_region = None;
+            std::thread::sleep(INTERVAL);
+            continue;
+        };
+        if live_region != Some(region) {
+            if let Some(active) = &live {
+                active.set_region(region);
+            }
+            live_region = Some(region);
+        }
         for (index, item) in snapshot.iter().enumerate() {
             if !item.visible {
                 continue;
@@ -180,33 +204,36 @@ fn run(
             let Some(anchor) = &anchors[index] else {
                 continue;
             };
+            let Some(search) = item.scaled_search(window_size.0, window_size.1) else {
+                continue;
+            };
             let (Some(local_x), Some(local_y)) = (
-                item.search[0].checked_sub(window.region.x),
-                item.search[1].checked_sub(window.region.y),
+                search[0].checked_sub(window.region.x),
+                search[1].checked_sub(window.region.y),
             ) else {
                 continue;
             };
-            let Some(frame) = window.crop(local_x, local_y, item.search[2], item.search[3]) else {
+            let Some(frame) = window.crop(local_x, local_y, search[2], search[3]) else {
                 continue;
             };
+            let resolution = item.resolution_scale(window_size.1);
             let hint = last_hits.get(index).copied().flatten();
             let hit = match hint {
                 Some(previous) => {
-                    let near = anchor.search_near(
+                    let near = anchor.search_near_scaled(
                         &frame.rgba,
                         frame.width,
                         frame.height,
-                        previous.x,
-                        previous.y,
-                        HINT_RADIUS,
+                        resolution,
+                        (previous.x, previous.y, HINT_RADIUS),
                     );
                     if near.score >= MIN_LABEL_SCORE {
                         near
                     } else {
-                        anchor.search(&frame.rgba, frame.width, frame.height)
+                        anchor.search_scaled(&frame.rgba, frame.width, frame.height, resolution)
                     }
                 }
-                None => anchor.search(&frame.rgba, frame.width, frame.height),
+                None => anchor.search_scaled(&frame.rgba, frame.width, frame.height, resolution),
             };
             if hit.score < MIN_LABEL_SCORE {
                 last_hits[index] = None;
@@ -222,8 +249,9 @@ fn run(
                     .into_iter()
                     .map(|box_| (box_.x, box_.y, box_.width, box_.height))
                     .collect();
+            let ocr_scale = item.ocr_scale_at(resolution);
             let Ok(text) =
-                engine.read_boxes(&crop.rgba, crop.width, crop.height, item.scale, &boxes)
+                engine.read_boxes(&crop.rgba, crop.width, crop.height, ocr_scale, &boxes)
             else {
                 continue;
             };
@@ -259,11 +287,14 @@ mod tests {
             visible: false,
             ..TextItem::default()
         };
-        let region = capture_region(&[first.clone(), second.clone(), hidden]).expect("region");
+        let region =
+            capture_region(&[first.clone(), second.clone(), hidden], 1920, 1080).expect("region");
         assert_eq!((region.x, region.y), (50, 180));
         assert_eq!((region.width, region.height), (240, 130));
+        let big = capture_region(&[first.clone(), second.clone()], 3840, 2160).expect("4K region");
+        assert_eq!((big.x, big.y, big.width, big.height), (100, 360, 480, 260));
         first.visible = false;
         second.visible = false;
-        assert!(capture_region(&[first, second]).is_none());
+        assert!(capture_region(&[first, second], 1920, 1080).is_none());
     }
 }

@@ -1063,6 +1063,39 @@ impl Default for Canvas {
 }
 
 impl Canvas {
+    /// How much a profile canvas should be scaled to cover `monitor` (both in
+    /// logical points) when the profile was made for a different resolution.
+    ///
+    /// High-DPI screens already keep the same logical size (4K at 200% looks
+    /// like 1920×1080 points), so this only changes anything when the logical
+    /// resolution differs: 2K at 100%, 4K at 150%, a moved profile, etc.
+    /// Profiles with a very different aspect ratio or a small custom panel
+    /// (for example 320×320) are left alone at 1.0.
+    #[must_use]
+    pub fn fit_factor(self, monitor: Self) -> f32 {
+        if self.width <= 0.0
+            || self.height <= 0.0
+            || !self.width.is_finite()
+            || !self.height.is_finite()
+            || monitor.width <= 0.0
+            || monitor.height <= 0.0
+            || !monitor.width.is_finite()
+            || !monitor.height.is_finite()
+        {
+            return 1.0;
+        }
+        let ratio_x = monitor.width / self.width;
+        let ratio_y = monitor.height / self.height;
+        if !(0.5..=3.0).contains(&ratio_x) || !(0.5..=3.0).contains(&ratio_y) {
+            return 1.0;
+        }
+        let aspect = ratio_x / ratio_y;
+        if !(0.8..=1.25).contains(&aspect) {
+            return 1.0;
+        }
+        ratio_x.min(ratio_y)
+    }
+
     /// The primary monitor's logical size, used when a profile is first
     /// created so the HUD starts covering the screen. Falls back to 1920×1080
     /// where monitor enumeration is not available yet.
@@ -1105,6 +1138,14 @@ pub struct TextItem {
     pub anchor: String,
     /// Search area in window pixels: `[x, y, width, height]`.
     pub search: [u32; 4],
+    /// Game window width in pixels when `search` and the anchor were
+    /// calibrated. Used to scale them on 2K/4K resolutions.
+    #[serde(default = "default_reference_width")]
+    pub reference_width: u32,
+    /// Game window height in pixels when `search` and the anchor were
+    /// calibrated.
+    #[serde(default = "default_reference_height")]
+    pub reference_height: u32,
     /// Upscale factor before OCR; HUD glyphs are about 14 px tall.
     pub scale: u32,
     /// Position on the profile canvas.
@@ -1127,6 +1168,8 @@ impl Default for TextItem {
             name: "text".to_string(),
             anchor: "text".to_string(),
             search: [0, 0, 240, 80],
+            reference_width: default_reference_width(),
+            reference_height: default_reference_height(),
             scale: 2,
             x: 24.0,
             y: 24.0,
@@ -1139,6 +1182,50 @@ impl Default for TextItem {
 }
 
 impl TextItem {
+    /// Scale from the calibration resolution to the current game window.
+    /// 16:9 2K/4K resolutions change both axes by the same factor; HUD rows
+    /// follow the window height.
+    #[must_use]
+    pub fn resolution_scale(&self, window_height: u32) -> f32 {
+        let reference = self.reference_height.max(16) as f32;
+        let scale = window_height as f32 / reference;
+        if scale.is_finite() && scale > 0.0 {
+            scale.clamp(0.25, 4.0)
+        } else {
+            1.0
+        }
+    }
+
+    /// Search rectangle in current game-window pixels. At the calibration
+    /// resolution this is exactly `search`.
+    #[must_use]
+    pub fn scaled_search(&self, window_width: u32, window_height: u32) -> Option<[u32; 4]> {
+        if window_width == 0 || window_height == 0 {
+            return None;
+        }
+        let scale = self.resolution_scale(window_height);
+        let x = (self.search[0] as f32 * scale).round().max(0.0) as u32;
+        let y = (self.search[1] as f32 * scale).round().max(0.0) as u32;
+        if x >= window_width || y >= window_height {
+            return None;
+        }
+        let width = ((self.search[2] as f32 * scale).round() as u32)
+            .max(1)
+            .min(window_width - x);
+        let height = ((self.search[3] as f32 * scale).round() as u32)
+            .max(1)
+            .min(window_height - y);
+        Some([x, y, width, height])
+    }
+
+    /// Neural upscale factor for the current resolution: a 14 px HUD glyph
+    /// needs 2× at 1080p, while a 28 px glyph at 4K reads best at 1×.
+    #[must_use]
+    pub fn ocr_scale_at(&self, resolution_scale: f32) -> u32 {
+        let scale = self.scale as f32 / resolution_scale.max(0.25);
+        (scale.round() as i32).clamp(1, 4) as u32
+    }
+
     /// Clamp a hand-edited item to sane values.
     pub fn sanitise(&mut self) {
         self.name = self.name.trim().chars().take(32).collect();
@@ -1151,6 +1238,12 @@ impl TextItem {
         }
         self.search[2] = self.search[2].clamp(8, 4096);
         self.search[3] = self.search[3].clamp(8, 4096);
+        if !(16..=32768).contains(&self.reference_width) {
+            self.reference_width = default_reference_width();
+        }
+        if !(16..=32768).contains(&self.reference_height) {
+            self.reference_height = default_reference_height();
+        }
         self.scale = self.scale.clamp(1, 4);
         // Whole points: fractional coordinates put the same glyph at a
         // different subpixel phase, which changes how heavy it looks.
@@ -1309,6 +1402,14 @@ fn default_version() -> u32 {
     PROFILE_VERSION
 }
 
+fn default_reference_width() -> u32 {
+    1920
+}
+
+fn default_reference_height() -> u32 {
+    1080
+}
+
 fn default_canvas_width() -> f32 {
     320.0
 }
@@ -1335,6 +1436,33 @@ fn default_indicators() -> Vec<Indicator> {
 }
 
 impl Profile {
+    /// Scale every canvas-space coordinate and font size proportionally when
+    /// the profile is fitted to another resolution (for example 1920×1080 →
+    /// 2560×1440 or 3840×2160). OCR search rectangles stay in game-window
+    /// pixels because they are calibrated separately for the game resolution.
+    pub fn rescale_canvas(&mut self, target: Canvas) {
+        let old_width = self.canvas.width.max(1.0);
+        let old_height = self.canvas.height.max(1.0);
+        let scale_x = target.width / old_width;
+        let scale_y = target.height / old_height;
+        if !scale_x.is_finite() || !scale_y.is_finite() || scale_x <= 0.0 || scale_y <= 0.0 {
+            return;
+        }
+        for indicator in &mut self.indicators {
+            indicator.x = (indicator.x * scale_x).round();
+            indicator.y = (indicator.y * scale_y).round();
+            indicator.width *= scale_x;
+            indicator.size *= scale_y;
+        }
+        for text in &mut self.texts {
+            text.x = (text.x * scale_x).round();
+            text.y = (text.y * scale_y).round();
+            text.size *= scale_y;
+        }
+        self.canvas = target;
+        self.sanitise();
+    }
+
     /// Read a profile.
     ///
     /// # Errors
@@ -1539,6 +1667,7 @@ fn texts_are_sanitised_and_round_trip() {
         prefix: "x".to_string(),
         suffix: String::new(),
         visible: true,
+        ..TextItem::default()
     });
     profile.sanitise();
     let text = &profile.texts[0];
@@ -2044,6 +2173,98 @@ mod tests {
             parsed.indicators[0].show_if_condition,
             Some(Condition::Below)
         );
+    }
+
+    #[test]
+    fn canvas_fit_covers_2k_and_4k_monitors() {
+        let full_hd = Canvas {
+            width: 1920.0,
+            height: 1080.0,
+        };
+        let qhd = Canvas {
+            width: 2560.0,
+            height: 1440.0,
+        };
+        let uhd = Canvas {
+            width: 3840.0,
+            height: 2160.0,
+        };
+        assert!((full_hd.fit_factor(full_hd) - 1.0).abs() < 1e-6);
+        assert!((full_hd.fit_factor(qhd) - 2560.0 / 1920.0).abs() < 1e-6);
+        assert!((full_hd.fit_factor(uhd) - 2.0).abs() < 1e-6);
+        // 4K at 200% Windows scaling has the same logical size as 1080p.
+        assert!((full_hd.fit_factor(full_hd) - 1.0).abs() < 1e-6);
+        // A small custom panel is not stretched to the screen.
+        let panel = Canvas {
+            width: 320.0,
+            height: 320.0,
+        };
+        assert!((panel.fit_factor(full_hd) - 1.0).abs() < 1e-6);
+        // An old 1366x768 profile also adapts to 1440p.
+        let laptop = Canvas {
+            width: 1366.0,
+            height: 768.0,
+        };
+        assert!((laptop.fit_factor(qhd) - 2560.0 / 1366.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn text_search_scales_for_2k_and_4k() {
+        let mut item = TextItem {
+            search: [50, 180, 220, 100],
+            scale: 2,
+            ..TextItem::default()
+        };
+        assert_eq!(item.scaled_search(1920, 1080), Some([50, 180, 220, 100]));
+        assert_eq!(item.scaled_search(2560, 1440), Some([67, 240, 293, 133]));
+        assert_eq!(item.scaled_search(3840, 2160), Some([100, 360, 440, 200]));
+        assert_eq!(item.ocr_scale_at(item.resolution_scale(2160)), 1);
+        item.reference_height = 2160;
+        assert_eq!(item.scaled_search(3840, 2160), Some([50, 180, 220, 100]));
+        assert_eq!(item.resolution_scale(2160), 1.0);
+    }
+
+    #[test]
+    fn old_text_items_assume_1080p_calibration() {
+        let item: TextItem = serde_json::from_str(
+            r#"{"name":"flare","anchor":"flare","search":[50,180,220,100],"scale":2}"#,
+        )
+        .expect("legacy text item");
+        assert_eq!(item.reference_width, 1920);
+        assert_eq!(item.reference_height, 1080);
+        assert_eq!(item.scaled_search(2560, 1440), Some([67, 240, 293, 133]));
+    }
+
+    #[test]
+    fn rescale_canvas_scales_positions_and_fonts() {
+        let mut profile = Profile {
+            canvas: Canvas {
+                width: 1920.0,
+                height: 1080.0,
+            },
+            indicators: vec![Indicator::new(Field::IasKmh, 100.0, 200.0)],
+            texts: vec![TextItem {
+                x: 50.0,
+                y: 100.0,
+                size: 20.0,
+                ..TextItem::default()
+            }],
+            ..Profile::default()
+        };
+        profile.indicators[0].width = 160.0;
+        profile.indicators[0].size = 20.0;
+        profile.rescale_canvas(Canvas {
+            width: 3840.0,
+            height: 2160.0,
+        });
+        assert_eq!(profile.canvas.width, 3840.0);
+        assert_eq!(profile.indicators[0].x, 200.0);
+        assert_eq!(profile.indicators[0].y, 400.0);
+        assert_eq!(profile.indicators[0].width, 320.0);
+        assert_eq!(profile.indicators[0].size, 40.0);
+        assert_eq!(profile.texts[0].x, 100.0);
+        assert_eq!(profile.texts[0].y, 200.0);
+        assert_eq!(profile.texts[0].size, 40.0);
     }
 
     #[test]

@@ -76,6 +76,8 @@ pub enum Outcome {
         index: usize,
         search: [u32; 4],
         anchor: Anchor,
+        /// Full game window size of the frame the regions were picked on.
+        window_size: [u32; 2],
     },
 }
 
@@ -225,6 +227,7 @@ impl Picker {
                 index: self.index,
                 search,
                 anchor,
+                window_size: [self.frame.window_width, self.frame.window_height],
             },
             Err(error) => {
                 self.message = Some(error);

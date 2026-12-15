@@ -23,6 +23,17 @@ optional.
 }
 ```
 
+## Resolution and DPI
+
+Profile coordinates and font sizes are in logical points, so Windows display
+scaling (125%, 150%, 200%) is handled by the per-monitor DPI-aware overlay and
+Direct2D. On a monitor whose logical size differs from the profile canvas — for
+example 2K at 100% or 4K at 150%, where a 1920×1080 profile is not yet the same
+logical size — a full-screen 16:9 canvas is fitted automatically to the primary
+monitor (positions and font sizes scale together; small custom panels and very
+different aspect ratios are left unchanged). **По размеру монитора** in the
+profile tab scales the layout and stores the new canvas size.
+
 ## Keys
 
 | Key | Meaning |
@@ -329,6 +340,11 @@ it like an indicator. It lives in the profile next to `indicators`:
 
 - `anchor` — a calibrated label from the glyphs directory; the overlay finds it
   inside `search` (window pixels) and reads the digits to its right;
+- `reference_width`, `reference_height` — game-window resolution when `search`
+  and the anchor were calibrated (the picker writes these). On 2K/4K the search
+  band, anchor template and value offsets scale with the window height, and
+  the OCR upscale factor is adjusted automatically; older profiles without
+  these fields default to 1920×1080;
 - `scale` — upscale before OCR; about 2 for 14-pixel HUD glyphs;
 - `x`, `y`, `size` — where and how the text is drawn on the canvas; it uses the
   same value colour as indicators;

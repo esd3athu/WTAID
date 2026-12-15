@@ -16,7 +16,10 @@ hand is independent. See [`gui.md`](gui.md).
   context is scaled by the monitor DPI and text is laid out by DirectWrite
   (Segoe UI for labels, Consolas for numbers, so digits do not jump);
 - the window is the profile canvas × `overlay.scale`; every indicator has its own
-  `x`, `y`, font size and value width inside that canvas;
+  `x`, `y`, font size and value width inside that canvas. A full-screen 16:9
+  canvas is fitted to the primary monitor's logical size when the monitor
+  resolution differs (2K/4K, including Windows DPI scaling), scaling positions
+  and fonts together; small custom panels are not stretched;
 - click-through unless `overlay.click_through` is off; with it off the whole
   panel is a drag handle;
 - does not activate itself on start, because War Thunder pauses when it loses

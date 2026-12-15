@@ -100,6 +100,8 @@ the label was found and at which scale (`label=+x+y+x1.00`) so drift is visible.
 
 The label is searched at 0.85–1.15 of the calibrated size and the value offset
 scales with it, because the HUD scale changes with the aircraft and the view.
+At another game resolution the base size is first scaled by the window-height
+ratio (2K/4K), then searched in the same ±15% band.
 `--anchor-min-score` (0.45 by default) decides how sure a label match must be;
 weak frames are reported as `label not found (best …)` and, with `--out-dir`,
 saved as `label-NNN.png` together with their masks.

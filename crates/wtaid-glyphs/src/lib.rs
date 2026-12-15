@@ -1848,7 +1848,22 @@ impl Anchor {
     /// it: the HUD scale changes with the aircraft and the view.
     #[must_use]
     pub fn search(&self, rgba: &[u8], width: u32, height: u32) -> AnchorHit {
-        self.search_bounded(rgba, width, height, None)
+        self.search_bounded(rgba, width, height, None, 1.0)
+    }
+
+    /// Search a frame captured at another resolution. `base_scale` is the
+    /// current window height divided by the calibration window height; the
+    /// usual ±15% HUD-scale variation is searched around it, and
+    /// [`AnchorHit::scale`] stays absolute so value offsets scale correctly.
+    #[must_use]
+    pub fn search_scaled(
+        &self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        base_scale: f32,
+    ) -> AnchorHit {
+        self.search_bounded(rgba, width, height, None, base_scale)
     }
 
     /// Search around a previous hit first. Returns a match with score 0 when
@@ -1864,7 +1879,20 @@ impl Anchor {
         hint_y: u32,
         radius: u32,
     ) -> AnchorHit {
-        self.search_bounded(rgba, width, height, Some((hint_x, hint_y, radius)))
+        self.search_bounded(rgba, width, height, Some((hint_x, hint_y, radius)), 1.0)
+    }
+
+    /// Like [`Self::search_near`], for a frame at another resolution.
+    #[must_use]
+    pub fn search_near_scaled(
+        &self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        base_scale: f32,
+        hint: (u32, u32, u32),
+    ) -> AnchorHit {
+        self.search_bounded(rgba, width, height, Some(hint), base_scale)
     }
 
     fn search_bounded(
@@ -1873,6 +1901,7 @@ impl Anchor {
         width: u32,
         height: u32,
         bounds: Option<(u32, u32, u32)>,
+        base_scale: f32,
     ) -> AnchorHit {
         let mut best = AnchorHit {
             score: 0.0,
@@ -1883,10 +1912,15 @@ impl Anchor {
         if self.validate().is_err() {
             return best;
         }
+        let base_scale = if base_scale.is_finite() {
+            base_scale.clamp(0.1, 8.0)
+        } else {
+            1.0
+        };
         let ink = projection_ink(rgba, width, height, self.direction, self.radius as usize);
         let integral = Integral::new(&ink);
-        for scale in [1.0_f32, 0.92, 1.08, 0.85, 1.15] {
-            let hit = self.search_at(&ink, &integral, scale, bounds);
+        for relative in [1.0_f32, 0.92, 1.08, 0.85, 1.15] {
+            let hit = self.search_at(&ink, &integral, relative * base_scale, bounds);
             if hit.score > best.score {
                 best = hit;
             }
@@ -2511,6 +2545,37 @@ mod tests {
             }
         }
         (out, new_width, new_height)
+    }
+
+    #[test]
+    fn an_anchor_finds_a_label_at_another_resolution() {
+        let (label, label_width, label_height) = render("36", Style::default());
+        let anchor = Anchor::calibrate(
+            "test",
+            &label,
+            label_width,
+            label_height,
+            ValueArea {
+                dx: 70,
+                dy: 0,
+                width: 20,
+                height: 20,
+            },
+        )
+        .expect("calibrate");
+        let (big, big_width, big_height) = rescale(&label, label_width, label_height, 2.0);
+        let (frame_width, frame_height) = (320_u32, 140_u32);
+        let mut frame = vec![0_u8; (frame_width * frame_height * 4) as usize];
+        for y in 0..frame_height {
+            for x in 0..frame_width {
+                let value = 140 + ((x * 3 + y * 5) % 17) as u8;
+                write_pixel(&mut frame, frame_width, x, y, value);
+            }
+        }
+        blit(&mut frame, frame_width, &big, big_width, big_height, 60, 40);
+        let hit = anchor.search_scaled(&frame, frame_width, frame_height, 2.0);
+        assert!(hit.score >= ANCHOR_MIN_SCORE, "score {}", hit.score);
+        assert!((hit.scale - 2.0).abs() < 0.25, "scale {}", hit.scale);
     }
 
     #[test]
