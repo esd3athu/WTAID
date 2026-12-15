@@ -23,7 +23,7 @@ use wtaid_config::{
     write_heartbeat,
 };
 use wtaid_expr::Expression;
-use wtaid_hud::{Field, Indicator, Profile, parse_color};
+use wtaid_hud::{Canvas, Field, Indicator, Profile, parse_color};
 use wtaid_telemetry::{
     Dynamics, DynamicsMonitor, Event, FuelMonitor, FuelStatus, Poller, Readout, TimeEma,
 };
@@ -82,6 +82,8 @@ impl MonitorRect {
 #[derive(Debug)]
 struct Monitors {
     rects: Vec<MonitorRect>,
+    /// Primary monitor logical size in points, for resolution/DPI adaptation.
+    primary: Option<Vec2>,
     refreshed: Instant,
 }
 
@@ -89,15 +91,20 @@ impl Monitors {
     fn new() -> Self {
         let mut monitors = Self {
             rects: Vec::new(),
+            primary: None,
             refreshed: Instant::now(),
         };
         monitors.refresh_now();
         monitors
     }
 
-    fn refresh(&mut self) {
+    /// Refresh when the period elapsed; returns whether it refreshed.
+    fn refresh(&mut self) -> bool {
         if self.refreshed.elapsed() >= MONITOR_REFRESH {
             self.refresh_now();
+            true
+        } else {
+            false
         }
     }
 
@@ -117,6 +124,17 @@ impl Monitors {
             if !rects.is_empty() {
                 self.rects = rects;
             }
+            if let Some(display) = displays
+                .iter()
+                .find(|display| display.is_primary)
+                .or_else(|| displays.first())
+            {
+                let scale = display.scale_factor.max(0.1);
+                self.primary = Some(vec2(
+                    display.width as f32 / scale,
+                    display.height as f32 / scale,
+                ));
+            }
         }
     }
 
@@ -125,6 +143,18 @@ impl Monitors {
     #[cfg(not(windows))]
     fn refresh_now(&mut self) {
         self.refreshed = Instant::now();
+    }
+
+    /// How much a profile canvas should scale to match the primary monitor.
+    fn fit_for(&self, canvas: Canvas) -> f32 {
+        self.primary
+            .map(|primary| {
+                canvas.fit_factor(Canvas {
+                    width: primary.x,
+                    height: primary.y,
+                })
+            })
+            .unwrap_or(1.0)
     }
 
     /// Keep a window of `size` (points) inside a monitor. `ppp` converts
@@ -191,7 +221,8 @@ pub fn run(
         .position
         .map(|[x, y]| pos2(x, y))
         .unwrap_or_else(|| pos2(24.0, 24.0));
-    let size = window_size(&profile, config.overlay.scale);
+    let fit = profile.canvas.fit_factor(Canvas::primary_monitor());
+    let size = window_size(&profile, config.overlay.scale * fit);
     let options = crate::host::Options {
         title: "WTAID".to_string(),
         position,
@@ -437,6 +468,8 @@ struct Overlay {
     held: Held,
     hotkeys: Option<Hotkeys>,
     monitors: Monitors,
+    /// Resolution/DPI adaptation factor from the profile canvas to the monitor.
+    monitor_fit: f32,
     active_aircraft: Option<String>,
     smoothed: Vec<Option<f64>>,
     smoothers: Vec<Smoother>,
@@ -534,6 +567,9 @@ impl Overlay {
             None
         };
 
+        let monitors = Monitors::new();
+        let monitor_fit = monitors.fit_for(profile.canvas);
+
         let mut overlay = Self {
             poller,
             monitor: FuelMonitor::new(),
@@ -563,7 +599,8 @@ impl Overlay {
             dragging: false,
             held: Held::default(),
             hotkeys,
-            monitors: Monitors::new(),
+            monitors,
+            monitor_fit,
             active_aircraft: None,
             smoothed: Vec::new(),
             smoothers: Vec::new(),
@@ -605,6 +642,15 @@ impl Overlay {
 
     fn draggable(&self) -> bool {
         self.interactive || !self.config.overlay.click_through
+    }
+
+    /// Effective scale including the monitor-resolution adaptation.
+    fn effective_scale(&self) -> f32 {
+        self.config.overlay.scale * self.monitor_fit
+    }
+
+    fn current_window_size(&self) -> Vec2 {
+        window_size(&self.profile, self.effective_scale())
     }
 
     /// Take everything the poller produced since the last frame. Never blocks.
@@ -799,7 +845,7 @@ impl Overlay {
         let Some(current) = ui.outer_position().or(self.position) else {
             return;
         };
-        let size = window_size(&self.profile, self.config.overlay.scale);
+        let size = self.current_window_size();
         let target = self.monitors.clamp(current, size, ui.pixels_per_point());
         if (target - current).length() > 0.5 {
             ui.set_position(target);
@@ -823,7 +869,7 @@ impl Overlay {
         if self.dragging && !down {
             self.dragging = false;
             if let Some(position) = ui.outer_position() {
-                let size = window_size(&self.profile, self.config.overlay.scale);
+                let size = self.current_window_size();
                 let position = self.monitors.clamp(position, size, ui.pixels_per_point());
                 ui.set_position(position);
                 self.position = Some(position);
@@ -873,7 +919,7 @@ impl Overlay {
             self.window_mtime = window_mtime;
             let state = WindowState::load(&self.window_path);
             if let Some([x, y]) = state.position {
-                let size = window_size(&self.profile, self.config.overlay.scale);
+                let size = self.current_window_size();
                 let target = self.monitors.clamp(pos2(x, y), size, ui.pixels_per_point());
                 if self
                     .position
@@ -1224,7 +1270,7 @@ impl Overlay {
     }
 
     fn resize_to_canvas(&mut self, ui: &mut Ui<'_>) {
-        let size = window_size(&self.profile, self.config.overlay.scale);
+        let size = self.current_window_size();
         ui.set_size(size);
         self.redraw = true;
     }
@@ -1235,6 +1281,9 @@ impl Overlay {
         let canvas_changed = (fresh.canvas.width - self.profile.canvas.width).abs() > f32::EPSILON
             || (fresh.canvas.height - self.profile.canvas.height).abs() > f32::EPSILON;
         self.profile = fresh;
+        let new_fit = self.monitors.fit_for(self.profile.canvas);
+        let fit_changed = (new_fit - self.monitor_fit).abs() > 1e-4;
+        self.monitor_fit = new_fit;
         self.profile_path = path;
         self.profile_mtime = modified(&self.profile_path);
         self.profile_dirty = false;
@@ -1253,7 +1302,7 @@ impl Overlay {
             .retain(|index| *index < self.profile.indicators.len());
         self.smoothed.clear();
         self.smoothers.clear();
-        if canvas_changed {
+        if canvas_changed || fit_changed {
             self.resize_to_canvas(ui);
         }
     }
@@ -1297,7 +1346,8 @@ impl Overlay {
                     index,
                     search,
                     anchor,
-                } => self.finish_picker(ui, index, search, anchor),
+                    window_size,
+                } => self.finish_picker(ui, index, search, anchor, window_size),
             }
             return;
         }
@@ -1316,7 +1366,7 @@ impl Overlay {
             return;
         }
 
-        let scale = self.config.overlay.scale;
+        let scale = self.effective_scale();
         let rect = ui.screen_rect();
         let corner = 10.0 * scale;
         if self.config.overlay.backdrop > 0 {
@@ -1515,6 +1565,7 @@ impl Overlay {
         index: usize,
         search: [u32; 4],
         anchor: wtaid_glyphs::Anchor,
+        window_size: [u32; 2],
     ) {
         let anchor_path = wtaid_config::anchor_path(&anchor.name);
         if let Err(error) = anchor.save(&anchor_path) {
@@ -1528,6 +1579,8 @@ impl Overlay {
             item.search = search;
             item.anchor = anchor.name.clone();
             item.visible = true;
+            item.reference_width = window_size[0].max(16);
+            item.reference_height = window_size[1].max(16);
         }
         self.profile.sanitise();
         // Write it here instead of through the save-on-a-timer path: that one
@@ -1560,7 +1613,7 @@ impl Overlay {
         }
         let position = self.picker_position.take().or(self.position);
         if let Some(position) = position {
-            let size = window_size(&self.profile, self.config.overlay.scale);
+            let size = self.current_window_size();
             ui.set_position(position);
             ui.set_size(size);
         }
@@ -1651,7 +1704,13 @@ impl Overlay {
             self.handle_drag(ui);
         }
         self.move_indicators();
-        self.monitors.refresh();
+        if self.monitors.refresh() {
+            let fit = self.monitors.fit_for(self.profile.canvas);
+            if (fit - self.monitor_fit).abs() > 1e-4 {
+                self.monitor_fit = fit;
+                self.resize_to_canvas(ui);
+            }
+        }
         self.keep_on_screen(ui);
         self.flush_profile();
         self.flush_position();
@@ -1904,6 +1963,7 @@ mod tests {
                     height,
                 })
                 .collect(),
+            primary: None,
             refreshed: Instant::now(),
         }
     }

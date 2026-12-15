@@ -88,6 +88,8 @@ impl GraphicsCaptureApiHandler for Handler {
                         chunk.copy_from_slice(&rgba[start..start + row_bytes]);
                     }
                     existing.region = roi;
+                    existing.window_width = width;
+                    existing.window_height = height;
                     return Ok(());
                 }
             }
@@ -100,6 +102,8 @@ impl GraphicsCaptureApiHandler for Handler {
                 region: roi,
                 width: roi.width,
                 height: roi.height,
+                window_width: width,
+                window_height: height,
                 rgba: pixels,
             }));
         }

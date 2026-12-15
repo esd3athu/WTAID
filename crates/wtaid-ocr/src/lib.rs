@@ -161,6 +161,10 @@ pub struct Frame {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
+    /// Full captured window width in pixels, even when only a region is kept.
+    pub window_width: u32,
+    /// Full captured window height in pixels, even when only a region is kept.
+    pub window_height: u32,
     /// RGBA pixels, row-major, 4 bytes per pixel.
     pub rgba: Vec<u8>,
 }
@@ -202,6 +206,8 @@ impl Frame {
             },
             width,
             height,
+            window_width: self.window_width,
+            window_height: self.window_height,
             rgba,
         })
     }
@@ -224,6 +230,8 @@ impl Frame {
             },
             width,
             height,
+            window_width: width,
+            window_height: height,
             rgba: rgba.into_raw(),
         })
     }
@@ -945,6 +953,8 @@ mod windows_impl {
             },
             width,
             height,
+            window_width: width,
+            window_height: height,
             rgba: image.as_raw().clone(),
         })
     }
@@ -1303,6 +1313,8 @@ mod tests {
             },
             width: 4,
             height: 3,
+            window_width: 4,
+            window_height: 3,
             rgba: (0..12)
                 .flat_map(|value| [value, value, value, 255])
                 .collect(),

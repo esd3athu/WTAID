@@ -119,6 +119,10 @@ The overlay runs the neural reader in a background worker and draws its result
 as a text indicator. The worker keeps only the union of the configured search
 rectangles from each captured frame (the HUD sits in the upper-left area), and
 searches the anchor around its previous hit before falling back to the full
-search band when rows shift. `wtaid-tools neural --template` compares both
-readers on the same crop, and `--template` plus `--anchor` can be used to choose
-the better reader per region.
+search band when rows shift. On a different game resolution it scales the search
+band and anchor by the window height and adjusts the OCR upscale factor
+automatically (the picker records the calibration resolution in the text item;
+older items default to 1920×1080). `--base-scale` does the same for a manual
+`wtaid-tools neural --anchor` call, and `wtaid-tools neural --template` compares
+both readers on the same crop, and `--template` plus `--anchor` can be used to
+choose the better reader per region.
