@@ -1519,11 +1519,23 @@ impl Settings {
                             ui.label(tr("Позиция"));
                             ui.horizontal(|ui| {
                                 changed |= ui
-                                    .add(egui::DragValue::new(&mut item.x).prefix("x "))
+                                    .add(
+                                        egui::DragValue::new(&mut item.x)
+                                            .speed(1.0)
+                                            .max_decimals(0)
+                                            .prefix("x "),
+                                    )
                                     .changed();
                                 changed |= ui
-                                    .add(egui::DragValue::new(&mut item.y).prefix("y "))
+                                    .add(
+                                        egui::DragValue::new(&mut item.y)
+                                            .speed(1.0)
+                                            .max_decimals(0)
+                                            .prefix("y "),
+                                    )
                                     .changed();
+                                item.x = item.x.round();
+                                item.y = item.y.round();
                             });
                             ui.end_row();
 
@@ -2116,6 +2128,8 @@ impl Settings {
                         .add(
                             egui::DragValue::new(&mut indicator.x)
                                 .range(0.0..=canvas_width)
+                                .speed(1.0)
+                                .max_decimals(0)
                                 .prefix("x "),
                         )
                         .changed();
@@ -2123,9 +2137,13 @@ impl Settings {
                         .add(
                             egui::DragValue::new(&mut indicator.y)
                                 .range(0.0..=canvas_height)
+                                .speed(1.0)
+                                .max_decimals(0)
                                 .prefix("y "),
                         )
                         .changed();
+                                    indicator.x = indicator.x.round();
+                    indicator.y = indicator.y.round();
                 });
                 ui.end_row();
             });
